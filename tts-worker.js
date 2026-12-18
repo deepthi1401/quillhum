@@ -1,0 +1,97 @@
+// Runs the voice on the phone itself. No text ever leaves the device.
+import * as ort from './vendor/ort.wasm.min.mjs';
+import { phonemize } from './vendor/phonemizer.js';
+import { VOICES } from './voices.js';
+ort.env.wasm.numThreads = 1;
+ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
+const CACHE = 'voices-v1';
+let session = null, cfg = null, loaded = null;
+
+async function getFile(url, report) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(url);
+  if (hit) return hit.arrayBuffer();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Voice download failed (' + res.status + ')');
+  const total = +res.headers.get('content-length') || 0, parts = [];
+  let got = 0;
+  for (const rd = res.body.getReader(); ;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    if (report && total) postMessage({ type: 'progress', value: got / total });
+  }
+  if (total && got < total) throw new Error('Voice download was cut off');
+  const blob = new Blob(parts);
+  await cache.put(url, new Response(blob));
+  return blob.arrayBuffer();
+}
+
+let speaker = 0;
+async function load(id) {
+  const voice = VOICES.find(v => v.id === id) || VOICES[0];
+  const pick = () => { speaker = voice.speaker ? cfg.speaker_id_map[voice.speaker] : 0; };
+  if (loaded === voice.url) return pick(); // several voices share one download
+  const json = JSON.parse(new TextDecoder().decode(await getFile(voice.url + '.json')));
+  const model = await getFile(voice.url, true);
+  if (session) { await session.release(); session = null; loaded = null; }
+  // The voice engine is stored as two files because of an upload size limit; join them before first use
+  if (!ort.env.wasm.wasmBinary) ort.env.wasm.wasmBinary = await new Blob(await Promise.all([0, 1].map(async n => {
+    const r = await fetch(new URL('./vendor/ort-wasm.part' + n, import.meta.url));
+    if (!r.ok) throw new Error('Voice engine download failed (' + r.status + ')');
+    return r.blob();
+  }))).arrayBuffer();
+  session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] });
+  cfg = json; loaded = voice.url; pick();
+}
+
+const TITLES = { 'Mr': 'Mister', 'Mrs': 'Missus', 'Ms': 'Miz', 'Dr': 'Doctor', 'Prof': 'Professor', 'St': 'Saint', 'vs': 'versus', 'etc': 'et cetera' };
+function normal(t) {
+  return t.replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/\b(Mr|Mrs|Ms|Dr|Prof|St|vs)\./g, (_, a) => TITLES[a])
+    .replace(/\betc\.(?=\s+[a-z,])/g, 'et cetera').replace(/\b(https?:\/\/|www\.)\S+/gi, 'link')
+    .replace(/\s*--+\s*|\s+[–—]\s+|—/g, ' — ').replace(/(\d)\s*[–-]\s*(?=\d)/g, '$1 to ').replace(/[*_#|~^<>=\\]+/g, ' ').replace(/\.{3,}/g, '…');
+}
+async function speak(text) {
+  const sr = cfg.audio.sample_rate, map = cfg.phoneme_id_map;
+  let ph = '';
+  // Keep punctuation, because the voice uses it for pauses and tone
+  for (const [i, s] of normal(text).split(/([;:,.!?…]+(?=[\s"')\]]|$)|—|["()\[\]])/).entries()) {
+    if (i % 2) ph += s.replace(/…/g, '.').replace(/["()\[\]]/g, '');
+    else if (/[\p{L}\p{N}]/u.test(s)) ph += (/^\s/.test(s) ? ' ' : '') + (await phonemize(s.trim(), cfg.espeak.voice)).join(' ') + (/\s$/.test(s) ? ' ' : '');
+    else if (/\s/.test(s)) ph += ' ';
+  }
+  ph = ph.replace(/\s+/g, ' ').trim().normalize('NFD');
+  if (!/\p{L}/u.test(ph)) return { audio: new Float32Array(sr * 0.4), sr };
+  const ids = [...map['^'], ...map['_']];
+  // Gliding vowels (my, now, go) are one symbol in these voices, not two
+  const pairs = (cfg.vowel_clusters || []).map(p => p.join('')), chars = [...ph];
+  for (let i = 0; i < chars.length; i++) {
+    const two = chars[i] + (chars[i + 1] || ''), c = pairs.includes(two) && map[two] ? (i++, two) : chars[i];
+    if (map[c]) ids.push(...map[c], ...map['_']);
+  }
+  ids.push(...map['$']);
+  const inf = cfg.inference;
+  const feeds = {
+    input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
+    input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
+    scales: new ort.Tensor('float32', Float32Array.from([inf.noise_scale, inf.length_scale, inf.noise_w]), [3]),
+  };
+  if (session.inputNames.includes('sid')) feeds.sid = new ort.Tensor('int64', BigInt64Array.from([BigInt(speaker)]), [1]);
+  const out = await session.run(feeds);
+  const audio = Float32Array.from(out[session.outputNames[0]].data);
+  let peak = 0.01; for (const x of audio) { const a = Math.abs(x); if (a > peak) peak = a; }
+  const gain = Math.min(0.85 / peak, 6); for (let i = 0; i < audio.length; i++) audio[i] *= gain;
+  return { audio, sr };
+}
+
+let chain = Promise.resolve();
+onmessage = ({ data }) => {
+  chain = chain.then(async () => {
+    try {
+      await load(data.voice);
+      if (data.type === 'load') return postMessage({ type: 'done', id: data.id });
+      const r = await speak(data.text);
+      postMessage({ type: 'done', id: data.id, ...r }, [r.audio.buffer]);
+    } catch (e) { postMessage({ type: 'done', id: data.id, error: String(e?.message || e) }); }
+  });
+};

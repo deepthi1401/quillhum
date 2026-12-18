@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quillhum</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Quillhum">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f6f0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="home">
+  <main id="tab-library">
+    <header class="top"><h1>Library</h1><button class="primary" id="add">Add</button></header>
+    <div id="install" class="note" hidden><p><strong>Put Quillhum on your home screen first.</strong> In Safari, tap Share, then “Add to Home Screen”, and open it from there. Books added here in Safari won’t carry over.</p></div>
+    <div id="busy" class="note" role="status" hidden><p id="busyText"></p><progress id="busyBar" max="1"></progress></div>
+    <div id="error" class="note bad" role="alert" hidden><p></p></div>
+    <div id="continue"></div>
+    <div id="shelves" class="chips"></div>
+    <ul id="books"></ul>
+    <div id="empty" hidden><div class="bigworm"></div><h2>Feed me a book</h2><p>Add an EPUB or PDF, paste some text, or scan a page. I’ll read it to you.</p><button class="primary" id="add2">Add your first book</button><p class="dim">Everything stays on this phone.</p></div>
+  </main>
+  <main id="tab-voices" hidden>
+    <header class="top"><h1>Voices</h1></header>
+    <div id="voiceFilter" class="chips"></div>
+    <ul id="voices"></ul>
+    <button class="row" id="says"><span>Pronunciations<small>Teach the voices how to say a name or word</small></span></button>
+    <button class="row" id="credits"><span>Credits<small>Where the voices come from</small></span></button>
+  </main>
+  <main id="tab-progress" hidden><header class="top"><h1>Progress</h1></header><div id="progress"></div></main>
+  <div id="dock">
+    <div id="mini" hidden><button id="miniOpen"><b></b><span></span></button><button class="icon" id="miniPlay" aria-label="Play"></button></div>
+    <nav id="tabs">
+      <button data-tab="library" aria-current="page"><svg viewBox="0 0 24 24"><path d="M5 4v16M9.500 4v16M14 5l5 14.500"/></svg>Library</button>
+      <button data-tab="voices"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></svg>Voices</button>
+      <button data-tab="progress"><svg viewBox="0 0 24 24"><path d="M5 20v-6M12 20V4M19 20v-9"/></svg>Progress</button>
+    </nav>
+  </div>
+</div>
+
+<main id="reader" hidden>
+  <header class="bar">
+    <button class="icon" id="back" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button id="chapterBtn" aria-label="Chapters"><span id="chapterName"></span></button>
+    <button class="icon" id="searchBtn" aria-label="Search in book"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/></svg></button>
+    <button class="icon" id="notesBtn" aria-label="Bookmarks and highlights"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
+    <button class="icon" id="textBtn" aria-label="Text and theme"><span class="aa">Aa</span></button>
+  </header>
+  <article id="text"></article>
+  <button id="follow" hidden>Back to current line</button>
+  <footer id="player">
+    <div id="status" role="status"></div>
+    <div id="track"><button id="worm" aria-label="Say hello to the bookworm"></button><div id="bubble" hidden></div><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in book"></div>
+    <div class="times"><span id="pct"></span><span id="left"></span></div>
+    <div class="controls">
+      <button class="icon" id="prevCh" aria-label="Previous chapter"><svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM7 6v12"/></svg></button>
+      <button class="icon" id="prev" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
+      <button id="play" aria-label="Play"></button>
+      <button class="icon" id="next" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>
+      <button class="icon" id="nextCh" aria-label="Next chapter"><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM17 6v12"/></svg></button>
+    </div>
+    <div class="tools">
+      <button id="speedBtn"><b></b>Speed</button><button id="voiceBtn"><b></b>Voice</button><button id="soundBtn"><b></b>Sounds</button><button id="timerBtn"><b></b>Timer</button>
+    </div>
+  </footer>
+</main>
+
+<dialog id="sheet"><div class="sheetHead"><h2></h2><button id="closeSheet">Done</button></div><div id="sheetBody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<canvas id="confetti" hidden></canvas>
+<input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
+<input type="file" id="photos" accept="image/*" multiple hidden>
+<audio id="audio" preload="auto"></audio><audio id="ambient" loop></audio><audio id="sample"></audio>
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
