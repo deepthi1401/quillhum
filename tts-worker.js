@@ -88,6 +88,10 @@ let chain = Promise.resolve();
 onmessage = ({ data }) => {
   chain = chain.then(async () => {
     try {
+      if (data.type === 'fetch') { // only save it on the phone, for later
+        const v = VOICES.find(x => x.id === data.voice); if (v && v.url !== loaded) { await getFile(v.url + '.json'); await getFile(v.url, true); }
+        return postMessage({ type: 'done', id: data.id });
+      }
       await load(data.voice);
       if (data.type === 'load') return postMessage({ type: 'done', id: data.id });
       const r = await speak(data.text);

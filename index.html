@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Quillhum">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#f2f6f0">
+<meta name="theme-color" content="#f3eadd">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -17,23 +17,29 @@
 <body>
 <div id="home">
   <main id="tab-library">
-    <header class="top"><h1>Library</h1><button class="primary" id="add">Add</button></header>
+    <header class="top cover-art"><h1 class="script">quillhum</h1><p class="strap">Reads books aloud</p><p id="greet" class="hand"></p>
+      <button id="add" aria-label="Add a book"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="57"/><circle cx="60" cy="60" r="35"/><path id="stampRing" d="M60 60m-42.500 0a42.500 42.500 0 1 1 85 0a42.500 42.500 0 1 1-85 0" stroke="none"/><text><textPath href="#stampRing" textLength="262">ADD A BOOK · EPUB · PDF · PHOTO · </textPath></text><circle class="dot" cx="60" cy="60" r="23"/><path class="plus" d="M60 49v22M49 60h22"/></svg></button></header>
     <div id="install" class="note" hidden><p><strong>Put Quillhum on your home screen first.</strong> In Safari, tap Share, then “Add to Home Screen”, and open it from there. Books added here in Safari won’t carry over.</p></div>
     <div id="busy" class="note" role="status" hidden><p id="busyText"></p><progress id="busyBar" max="1"></progress></div>
     <div id="error" class="note bad" role="alert" hidden><p></p></div>
+    <div id="shelves" class="folders"></div>
+    <div class="folder">
     <div id="continue"></div>
-    <div id="shelves" class="chips"></div>
     <ul id="books"></ul>
-    <div id="empty" hidden><div class="bigworm"></div><h2>Feed me a book</h2><p>Add an EPUB or PDF, paste some text, or scan a page. I’ll read it to you.</p><button class="primary" id="add2">Add your first book</button><p class="dim">Everything stays on this phone.</p></div>
+    <div id="empty" hidden><img src="img/reading.webp" alt="" width="220" height="185"><h2>Feed me a book</h2><p>Add an EPUB or PDF, paste some text, or scan a page. I’ll read it to you.</p><button class="primary" id="add2">Add your first book</button><p class="dim">Everything stays on this phone.</p></div>
+    </div>
   </main>
   <main id="tab-voices" hidden>
-    <header class="top"><h1>Voices</h1></header>
-    <div id="voiceFilter" class="chips"></div>
+    <header class="top"><h1 class="script">voices</h1><p class="hand"><span>Who’s reading</span><span>tonight?</span></p></header>
+    <div id="voiceFilter" class="folders"></div>
+    <div class="folder">
+    <div id="autoBox"></div>
     <ul id="voices"></ul>
     <button class="row" id="says"><span>Pronunciations<small>Teach the voices how to say a name or word</small></span></button>
-    <button class="row" id="credits"><span>Credits<small>Where the voices come from</small></span></button>
+    <button class="row" id="credits"><span>Credits<small>Where the voices and lettering come from</small></span></button>
+    </div>
   </main>
-  <main id="tab-progress" hidden><header class="top"><h1>Progress</h1></header><div id="progress"></div></main>
+  <main id="tab-progress" hidden><header class="top"><h1 class="script">progress</h1><p class="hand"><span>One bite</span><span>at a time</span></p></header><div id="progress" class="folder"></div></main>
   <div id="dock">
     <div id="mini" hidden><button id="miniOpen"><b></b><span></span></button><button class="icon" id="miniPlay" aria-label="Play"></button></div>
     <nav id="tabs">

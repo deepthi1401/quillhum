@@ -1,5 +1,6 @@
 import { parseBook, parseText, scanImages, splitSentences } from './parser.js';
 import { VOICES } from './voices.js';
+import { analyse, partAt } from './pov.js';
 import { WORM, moveWorm, wormSays, SOUNDS, makeSound, confetti, CARDS, quoteCard } from './fun.js';
 const $ = id => document.getElementById(id);
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -17,31 +18,37 @@ const tx = async (stores, mode, fn) => {
   return new Promise((ok, no) => { t.oncomplete = () => ok(req?.result); t.onerror = t.onabort = () => no(t.error); });
 };
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return d; } };
-const prefs = load('prefs', { voice: VOICES[0].id, speed: 1, size: 19, lead: 1.6, font: 'serif', theme: 'auto', words: true, sound: 'none', soundVol: 0.5, goal: 20, stars: [], shelves: [], says: [] });
+const prefs = load('prefs', { voice: VOICES[0].id, auto: false, voiceW: 'p361', voiceM: 'p360', speed: 1, size: 19, lead: 1.6, font: 'serif', theme: 'auto', words: true, sound: 'none', soundVol: 0.5, goal: 20, stars: [], shelves: [], says: [] });
 const stats = load('stats', { days: {}, finished: 0, night: false, quotes: 0, goalDay: '', got: [] });
 const savePrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs)), saveStats = () => localStorage.setItem('stats', JSON.stringify(stats));
 let toastTimer; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2600); };
 
 /* ---------- Library ---------- */
 function fmtTime(s) { const m = Math.round(s / 60); return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; }
-const coverOf = b => { let c; if (b.cover) { c = new Image(); c.src = b.cover; c.alt = ''; } else c = el('div', '', b.title[0].toUpperCase()); c.className = 'cover'; return c; };
+const coverOf = b => { let c; if (b.cover) { c = new Image(); c.src = b.cover; c.alt = ''; } else { c = el('div', '', b.title[0].toUpperCase()); c.dataset.tint = [...b.title].reduce((a, x) => a + x.charCodeAt(0), 0) % 4; } c.className = 'cover'; return c; };
 const progressOf = b => b.finished ? 'Finished' : b.progress ? `${Math.max(1, Math.round(b.progress * 100))}% read` : 'Not started';
 const updateMeta = async (id, change) => {
   if (book?.id === id) { Object.assign(book, change); savePos(); await 0; return showLibrary(); }
   const m = await tx(['meta'], 'readonly', t => t.objectStore('meta').get(id)); await tx(['meta'], 'readwrite', t => t.objectStore('meta').put({ ...m, ...change })); showLibrary();
 };
 let shelf = 'All';
+// Wobbly map rings that fill with ink as the book goes on
+const contour = (p, label) => `<svg class="rings" viewBox="0 0 120 92" aria-hidden="true">${[1, 0.82, 0.65, 0.48].map((k, i) => `<path transform="translate(60 47) scale(${k})" d="M-54 18C-60-4-34-12-22-30C-10-46 16-46 26-28C36-12 58-8 54 14C50 36 20 40 0 38C-22 40-48 38-54 18z" style="stroke:${p > (3 - i) / 4 ? 'var(--pink)' : 'var(--kraft)'};stroke-width:${2.2 / k}"/>`).join('')}<text x="60" y="53">${label}</text></svg>`;
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? ['Still up?', 'One more', 'page, then bed'] : h < 12 ? ['Good morning', 'Tea, toast', '& a chapter'] : h < 17 ? ['Good afternoon', 'Feet up', '& ears open'] : ['Good evening', 'Lights low', '& a good story']; };
 async function showLibrary() {
   const all = (await tx(['meta'], 'readonly', t => t.objectStore('meta').getAll())).sort((a, b) => b.opened - a.opened);
   $('empty').hidden = all.length > 0;
   const now = all.find(b => b.progress > 0 && !b.finished); $('continue').replaceChildren();
-  if (now) {
-    const hero = el('div', 'hero'), open = el('button', 'open'), m = el('div', 'meta'), go = el('button', 'round'); go.innerHTML = PLAY; go.setAttribute('aria-label', 'Continue ' + now.title);
-    m.append(el('b', '', now.title), el('span', '', progressOf(now)), el('span', '', fmtTime((1 - now.progress) * (now.chars || 0) / 15 / prefs.speed) + ' left'));
-    open.append(coverOf(now), m); open.onclick = () => openBook(now.id); go.onclick = () => openBook(now.id, true); hero.append(open, go); $('continue').append(hero);
+  if (now && (shelf === 'All' || shelf === 'Reading')) {
+    const hero = el('div', 'hero'), open = el('button', 'open'), title = el('b', 'poster', now.title), side = el('span', 'side'), go = el('button', 'primary go'); go.innerHTML = PLAY; go.append('Keep listening'); go.setAttribute('aria-label', 'Continue ' + now.title);
+    const word = Math.max(...now.title.split(/\s+/).map(w => w.length)), room = Math.min(innerWidth, 680) - 202; title.style.fontSize = Math.max(13, Math.min(now.title.length > 34 ? 24 : now.title.length > 16 ? 31 : 50, room / word / 0.86)) + 'px';
+    const pc = Math.max(1, Math.round(now.progress * 100)), bar = el('span', 'meter'); bar.style.setProperty('--p', pc + '%');
+    side.innerHTML = contour(now.progress, pc + '%'); side.append(el('small', '', 'Time left'), el('span', 'num', fmtTime((1 - now.progress) * (now.chars || 0) / 15 / prefs.speed)));
+    open.append(title, side, el('small', 'by', now.author || 'Reading now'), bar); open.onclick = () => openBook(now.id); go.onclick = () => openBook(now.id, true); hero.append(open, go); $('continue').append(hero);
   }
+  $('greet').replaceChildren(...greeting().map(t => el('span', '', t)));
   const names = ['All', 'Reading', 'Finished', ...prefs.shelves]; if (!names.includes(shelf)) shelf = 'All';
-  $('shelves').hidden = all.length < 2;
+  $('shelves').hidden = !all.length;
   $('shelves').replaceChildren(...names.map(n => { const b = el('button', n === shelf ? 'sel' : '', n); b.onclick = () => { shelf = n; showLibrary(); }; return b; }));
   const list = all.filter(b => shelf === 'All' || (shelf === 'Reading' ? b.progress > 0 && !b.finished : shelf === 'Finished' ? b.finished : b.shelf === shelf));
   $('books').replaceChildren(...list.map(b => {
@@ -107,10 +114,27 @@ function sentences(s) {
   }
   return cache.get(s);
 }
+/* Auto voices: a woman's voice for her chapters, a man's for his */
+let parts = null;
+const tellers = () => parts ||= analyse(sections, book.pov);
+const voiceOf = id => VOICES.find(v => v.id === id) || VOICES[0];
+const voiceFor = who => who === 'Woman' ? prefs.voiceW : prefs.voiceM;
+const voiceAt = p => prefs.auto && book ? voiceFor(partAt(tellers(), p.s, sentences(p.s)[p.i]?.p || 0)?.who || 'Woman') : prefs.auto ? prefs.voiceW : prefs.voice;
+function setTeller(part, who) { // the reader knows best: remembered for this book, and for every chapter by the same person
+  const f = book.pov ||= { names: {}, parts: {} }; if (part.name) f.names[part.name] = who; else f.parts[part.key] = who;
+  parts = null; shown = -1; savePos(); revoice(); render();
+}
+function revoice() { const was = playing; if (book) { pause(); reset(); if (was) play(); } loadVoice(); labels(); }
+function tellerChip(part) {
+  const d = el('div', 'teller' + (part.sure ? '' : ' unsure')), v = voiceOf(voiceFor(part.who)).name, b = (t, f) => { const x = el('button', '', t); x.onclick = f; d.append(x); };
+  if (part.sure) { d.append(el('span', '', `${part.name ? part.name + '’s' : part.who === 'Woman' ? 'Her' : 'His'} chapter, read by ${v}`)); b('Change', () => setTeller(part, part.who === 'Woman' ? 'Man' : 'Woman')); }
+  else { d.append(el('span', '', part.name ? `Is ${part.name} a woman or a man?` : 'Who is telling this part?')); b('Woman', () => setTeller(part, 'Woman')); b('Man', () => setTeller(part, 'Man')); }
+  return d;
+}
 const inReader = () => !$('reader').hidden;
 async function openBook(id, start = false) {
   if (book?.id !== id) {
-    if (book) { pause(); book = null; reset(); }
+    if (book) { pause(); book = null; reset(); } parts = null;
     const [m, t, k] = await Promise.all([tx(['meta'], 'readonly', x => x.objectStore('meta').get(id)), tx(['text'], 'readonly', x => x.objectStore('text').get(id)), tx(['marks'], 'readonly', x => x.objectStore('marks').index('book').getAll(id))]);
     sections = t; marks = k; cache.clear(); shown = -1; before = []; total = 0;
     for (const s of sections) { before.push(total); total += s.paras.reduce((n, p) => n + p.length, 0); }
@@ -133,6 +157,9 @@ function render() {
   if (shown !== cur.s) {
     words = null; shown = cur.s; const nodes = []; let para = null, at = -1;
     sentences(cur.s).forEach((x, i) => { if (x.p !== at) { para = el('p'); nodes.push(para); at = x.p; } const sp = el('span', '', x.text); sp.dataset.i = i; para.append(sp, ' '); });
+    if (prefs.auto) for (const part of tellers().filter(x => x.s === cur.s && !x.plain)) { // goes under the chapter heading
+      let at = part.p; while (at < nodes.length - 1 && at < part.p + 4 && nodes[at].textContent.length < 70) at++; nodes[at]?.prepend(tellerChip(part));
+    }
     const same = sections[cur.s].paras[0]?.toLowerCase() === sections[cur.s].title.toLowerCase();
     $('text').replaceChildren(...(same ? nodes : [el('h2', '', sections[cur.s].title), ...nodes])); $('chapterName').textContent = sections[cur.s].title; paintMarks();
     if (cur.i === 0) { autoScroll = Date.now(); scrollTo(0, 0); }
@@ -143,7 +170,7 @@ function render() {
     const r = on.getBoundingClientRect();
     if (r.top < 60 || r.bottom > innerHeight - 260) { autoScroll = Date.now(); scrollTo({ top: scrollY + r.top - innerHeight * 0.25, behavior: Math.abs(r.top) > 3000 ? 'auto' : 'smooth' }); }
   }
-  const done = charsDone(), p = done / total; $('seek').value = p * 1000; $('worm').style.left = `calc(8px + (100% - 16px) * ${p})`;
+  voiceLabel(); const done = charsDone(), p = done / total; $('seek').value = p * 1000; $('seek').style.setProperty('--p', p * 100 + '%'); $('worm').style.left = `calc(8px + (100% - 16px) * ${p})`;
   $('pct').textContent = `${Math.round(p * 100)}%`; $('left').textContent = fmtTime((total - done) / 15 / prefs.speed) + ' left';
 }
 const charsDone = () => before[cur.s] + (sentences(cur.s)[cur.i]?.c || 0);
@@ -216,9 +243,13 @@ function getWorker() {
   worker.onerror = e => { e.preventDefault?.(); worker?.terminate(); worker = null; voiceReady = ''; const p = [...calls.values()]; calls.clear(); p.forEach(c => c.no(new Error('The voice stopped working: ' + (e.message || 'unknown')))); };
   return worker;
 }
-const ask = msg => new Promise((ok, no) => { const id = ++callId, w = getWorker(); calls.set(id, { ok, no }); w.postMessage({ voice: prefs.voice, ...msg, id }); });
+const ask = msg => new Promise((ok, no) => { const id = ++callId, w = getWorker(); calls.set(id, { ok, no }); w.postMessage({ voice: voiceAt(cur), ...msg, id }); });
 async function loadVoice() {
-  const v = prefs.voice; try { await ask({ type: 'load' }); if (v !== prefs.voice) return; voiceReady = v; setStatus(waiting ? 'Preparing the voice' : ''); make(); } catch (e) { voiceError(e); }
+  const v = voiceAt(cur); try {
+    await ask({ type: 'load', voice: v }); if (v !== voiceAt(cur)) return; voiceReady = v; setStatus(waiting ? 'Preparing the voice' : '');
+    if (prefs.auto) { await ask({ type: 'fetch', voice: v === prefs.voiceW ? prefs.voiceM : prefs.voiceW }); if (!waiting) setStatus(''); } // have the other voice on the phone before its chapter comes
+    make();
+  } catch (e) { voiceError(e); }
 }
 function voiceError(e) { console.error(e); setStatus(navigator.onLine ? 'The voice could not load. Tap play to try again.' : 'You are offline. Connect once to download this voice.', true); }
 function setStatus(t, bad = false) { $('status').textContent = t; $('status').classList.toggle('bad', bad); }
@@ -251,13 +282,13 @@ async function make() {
   making = true; const my = run;
   try {
     while (my === run && genPos && queued() < (playing ? AHEAD : READY)) {
-      const s = genPos.s, list = [], chunks = []; let t = 0, sr = 22050; const want = Math.min(25, Math.max(2, buffered() / rate * 0.4)); // first words fast, longer clips later
-      while (genPos && genPos.s === s && t < want) {
-        const x = sentences(s)[genPos.i], t0 = performance.now(), r = await ask({ type: 'speak', text: sayAs(x.text) }); if (my !== run) return;
-        if (voiceReady === prefs.voice && r.audio.length > r.sr) rate = rate * 0.7 + (performance.now() - t0) / 1000 / (r.audio.length / r.sr) * 0.3;
-        sr = r.sr; list.push({ i: genPos.i, t, d: r.audio.length / sr }); const gap = new Float32Array(Math.round(sr * (x.last ? 0.5 : 0.22))); chunks.push(r.audio, gap); t += (r.audio.length + gap.length) / sr; genPos = step(genPos);
+      const s = genPos.s, v = voiceAt(genPos), list = [], chunks = []; let t = 0, sr = 22050; const want = Math.min(25, Math.max(2, buffered() / rate * 0.4)); // first words fast, longer clips later
+      while (genPos && genPos.s === s && t < want && voiceAt(genPos) === v) {
+        const x = sentences(s)[genPos.i], t0 = performance.now(), r = await ask({ type: 'speak', voice: v, text: sayAs(x.text) }); if (my !== run) return;
+        if (voiceReady === v && r.audio.length > r.sr) rate = rate * 0.7 + (performance.now() - t0) / 1000 / (r.audio.length / r.sr) * 0.3;
+        voiceReady = v; sr = r.sr; list.push({ i: genPos.i, t, d: r.audio.length / sr }); const gap = new Float32Array(Math.round(sr * (x.last ? 0.5 : 0.22))); chunks.push(r.audio, gap); t += (r.audio.length + gap.length) / sr; genPos = step(genPos);
       }
-      queue.push({ s, marks: list, dur: t, url: wav(chunks, sr), loud: loudness(chunks, sr), end: !genPos });
+      queue.push({ s, voice: v, marks: list, dur: t, url: wav(chunks, sr), loud: loudness(chunks, sr), end: !genPos });
       if (waiting && canStart()) { reserve = 0; nextClip(); }
     }
   } catch (e) { if (my === run) { const bad = playing; reset(); if (bad) pause(); voiceError(e); } } finally { making = false; if (my !== run) make(); }
@@ -316,6 +347,7 @@ function animate() { // word highlight and the worm, only while the screen is on
 }
 const hop = d => { const p = step(cur, d); if (p) jump(p.s, p.i); }, hopCh = d => { const s = d < 0 && cur.i > 2 ? cur.s : cur.s + d; if (s >= 0 && s < sections.length) jump(s, 0); };
 $('play').onclick = () => playing ? pause() : play(); $('prev').onclick = () => hop(-1); $('next').onclick = () => hop(1); $('prevCh').onclick = () => hopCh(-1); $('nextCh').onclick = () => hopCh(1);
+$('seek').oninput = e => e.target.style.setProperty('--p', e.target.value / 10 + '%');
 $('seek').onchange = e => { const goal = e.target.value / 1000 * total, last = (a, f) => { let k = 0; a.forEach((x, n) => { if (f(x)) k = n; }); return k; }, s = last(before, b => b <= goal); jump(s, last(sentences(s), x => x.c <= goal - before[s])); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(); saveStats(); return; } if (!book) return; render(); if (playing) { make(); animate(); if (audio.paused && clip) audio.play().catch(() => pause()); } });
 function mediaInfo() {
@@ -325,7 +357,7 @@ function mediaInfo() {
 for (const [k, f] of Object.entries({ play, pause, previoustrack: () => hop(-1), nexttrack: () => hop(1) })) { try { navigator.mediaSession?.setActionHandler(k, f); } catch {} }
 
 /* ---------- Worm, sounds ---------- */
-$('worm').innerHTML = WORM; document.querySelectorAll('.bigworm').forEach(x => { x.innerHTML = WORM; });
+$('worm').innerHTML = WORM;
 let bubbleTimer; $('worm').onclick = () => { $('bubble').textContent = wormSays(charsDone() / total); $('bubble').hidden = false; $('worm').classList.remove('hop'); void $('worm').offsetWidth; $('worm').classList.add('hop'); clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { $('bubble').hidden = true; }, 2800); };
 let ambientKey = '';
 function ambient() {
@@ -347,7 +379,7 @@ const BADGES = [['10m', 'First nibble', () => totalTime() >= 600], ['1h', 'One h
 function badgesCheck() { for (const [, n, f] of BADGES) if (!stats.got.includes(n) && f()) { stats.got.push(n); saveStats(); if (!document.hidden) toast(`Badge earned: ${n}`); } }
 function showProgress() {
   badgesCheck(); const box = $('progress'), today = (stats.days[dayKey()] || 0) / 60, p = Math.min(1, today / prefs.goal), n = streak(); box.replaceChildren();
-  const ring = el('div', 'ring'); ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" stroke="var(--line)" stroke-width="12"/><circle cx="60" cy="60" r="50" stroke="var(--accent)" stroke-width="12" stroke-dasharray="${p * 314} 314" ${p ? '' : 'opacity="0"'} transform="rotate(-90 60 60)"/><g transform="translate(34 40)"><svg width="52" height="40" style="stroke:none" viewBox="0 0 52 40">${WORM.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></g></svg>`;
+  const ring = el('div', 'ring'); ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" stroke="var(--line)" stroke-width="12"/><circle cx="60" cy="60" r="50" stroke="var(--pink)" stroke-width="12" stroke-dasharray="${p * 314} 314" ${p ? '' : 'opacity="0"'} transform="rotate(-90 60 60)"/><g transform="translate(34 40)"><svg width="52" height="40" style="stroke:none" viewBox="0 0 52 40">${WORM.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></g></svg>`;
   const d = el('div'); d.append(el('h2', '', `${Math.floor(today)} of ${prefs.goal} min`), el('p', 'dim', p >= 1 ? 'Goal reached today. I’m stuffed!' : 'listened today'), el('p', '', n ? `${n}-day streak` : 'Listen for a minute to start a streak')); ring.append(d); box.append(ring);
   box.append(el('h3', '', 'This week')); const week = el('div', 'week'), vals = [6, 5, 4, 3, 2, 1, 0].map(b => [b, (stats.days[dayKey(b)] || 0) / 60]), max = Math.max(prefs.goal, ...vals.map(v => v[1]));
   vals.forEach(([b, v]) => { const c = el('div'), bar = el('i'), day = new Date(); day.setDate(day.getDate() - b); bar.style.height = v / max * 90 + 'px'; c.append(bar, b ? day.toLocaleDateString('en', { weekday: 'short' }) : 'Today'); c.title = `${Math.round(v)} min`; week.append(c); }); box.append(week);
@@ -360,23 +392,42 @@ function showProgress() {
 let filter = 'All';
 function sample(v) { const a = $('sample'); if (!a.paused && a.dataset.id === v.id) { a.pause(); return; } if (playing) pause(); a.dataset.id = v.id; a.src = `previews/${v.id}.mp3`; a.play().catch(() => toast('Connect to the internet to hear this preview')); }
 $('sample').onplay = $('sample').onpause = () => document.querySelectorAll('.face').forEach(f => { f.innerHTML = !$('sample').paused && f.dataset.id === $('sample').dataset.id ? PAUSE : PLAY; });
-function pickVoice(v) { if (v.id === prefs.voice) return; const was = playing; prefs.voice = v.id; savePrefs(); labels(); $('sample').pause(); if (book) { pause(); reset(); if (was) play(); } loadVoice(); }
+function pickVoice(v) { const k = prefs.auto ? (v.who === 'Woman' ? 'voiceW' : 'voiceM') : 'voice'; if (prefs[k] === v.id) return; prefs[k] = v.id; savePrefs(); $('sample').pause(); shown = -1; revoice(); render(); }
+const tagOf = v => !prefs.auto ? (v.id === prefs.voice ? 'reading now' : '') : v.id === prefs.voiceW ? 'her chapters' : v.id === prefs.voiceM ? 'his chapters' : '';
+function toggle(body, text, small, on, fn) { const b = el('button', 'row switch'), d = el('span', '', text); d.append(el('small', '', small)); b.append(d, el('i')); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on); b.onclick = fn; body.append(b); }
+function whoRow(body, text, small, who, fn) { const d = el('div', 'whoRow'), t = el('span', '', text); if (small) t.append(el('small', '', small)); d.append(t); for (const w of ['Woman', 'Man']) { const b = el('button', w === who ? 'sel' : '', w); b.setAttribute('aria-pressed', w === who); b.setAttribute('aria-label', `${text}: ${w}`); b.onclick = () => fn(w); d.append(b); } body.append(d); }
+function autoBox(body, again) {
+  toggle(body, 'Auto voices', 'Switches between a woman and a man as the storyteller changes', prefs.auto, () => { prefs.auto = !prefs.auto; savePrefs(); shown = -1; $('sample').pause(); revoice(); render(); again(); });
+  if (!prefs.auto) return;
+  const one = who => row(body, who === 'Woman' ? 'Her chapters' : 'His chapters', `${voiceOf(voiceFor(who)).name}, ${voiceOf(voiceFor(who)).accent}`, false, () => sheet(who === 'Woman' ? 'Voice for her chapters' : 'Voice for his chapters', b => { const ul = el('ul'); ul.id = 'voices'; filter = who; b.append(ul); voiceList(ul, () => { filter = 'All'; again === showVoices ? (closeSheet(), showVoices()) : again(); }); }));
+  one('Woman'); one('Man');
+}
+function tellerList(b) {
+  const list = tellers().filter(p => !p.plain), names = [...new Set(list.filter(p => p.name).map(p => p.name))], again = () => $('voiceBtn').onclick(), odd = list.filter(p => !p.sure && !p.name).slice(0, 4);
+  if (names.length) { b.append(el('h3', '', 'Who tells this book')); names.forEach(n => { const of = list.filter(p => p.name === n); whoRow(b, n, (of[0].sure ? '' : 'Not sure. ') + `${of.length} chapter${of.length > 1 ? 's' : ''}`, of[0].sure ? of[0].who : '', w => { setTeller(of[0], w); again(); }); }); }
+  if (odd.length) { b.append(el('h3', '', 'Not sure about these')); odd.forEach(p => whoRow(b, p.title, '', '', w => { setTeller(p, w); again(); })); }
+  row(b, 'Check every chapter', `${list.filter(p => p.who === 'Woman').length} hers, ${list.filter(p => p.who === 'Man').length} his`, false, () => chapterTellers());
+}
+const chapterTellers = () => sheet('Who tells each chapter', b => {
+  row(b, 'Swap them all', 'If every chapter is the wrong way round', false, () => { const f = book.pov ||= { names: {}, parts: {} }; f.flip = !f.flip; f.names = {}; f.parts = {}; parts = null; shown = -1; savePos(); revoice(); render(); chapterTellers(); });
+  tellers().filter(p => !p.plain).forEach(p => whoRow(b, p.title, p.sure ? '' : 'Not sure', p.who, w => { const y = $('sheet').scrollTop; setTeller(p, w); chapterTellers(); $('sheet').scrollTop = y; }));
+});
 function voiceList(list, done) {
   const starred = v => prefs.stars.includes(v.id);
   list.replaceChildren(...VOICES.filter(v => filter === 'All' || (filter === 'Favourites' ? starred(v) : filter === 'More accents' ? !['American', 'British'].includes(v.accent) : v.who === filter || v.accent === filter)).map(v => {
-    const li = el('li'), f = el('button', 'face'), w = el('button', 'who' + (v.id === prefs.voice ? ' sel' : '')), s = el('button', 'icon star' + (starred(v) ? ' sel' : ''));
-    f.dataset.id = v.id; f.innerHTML = PLAY; f.setAttribute('aria-label', 'Hear ' + v.name); f.onclick = () => sample(v); w.append(el('b', '', v.name), el('small', '', `${v.who}, ${v.accent}`)); w.onclick = () => { pickVoice(v); done(); };
+    const li = el('li'), f = el('button', 'face'), w = el('button', 'who' + (tagOf(v) ? ' sel' : '')), s = el('button', 'icon star' + (starred(v) ? ' sel' : ''));
+    f.dataset.id = v.id; f.innerHTML = PLAY; f.setAttribute('aria-label', 'Hear ' + v.name); f.onclick = () => sample(v); w.append(el('b', '', v.name), el('small', '', `${v.who}, ${v.accent}`)); w.firstChild.dataset.tag = tagOf(v); w.onclick = () => { pickVoice(v); done(); };
     s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20z"/></svg>'; s.setAttribute('aria-label', `Favourite ${v.name}`); s.setAttribute('aria-pressed', starred(v)); s.onclick = () => { prefs.stars = starred(v) ? prefs.stars.filter(x => x !== v.id) : [...prefs.stars, v.id]; savePrefs(); voiceList(list, done); }; li.append(f, w, s); return li;
   })); if (!list.children.length) list.append(el('p', 'dim', 'Tap the heart next to a voice to keep it here.'));
 }
-function showVoices() { $('voiceFilter').replaceChildren(...['All', 'Favourites', 'Woman', 'Man', 'American', 'British', 'More accents'].map(n => { const b = el('button', n === filter ? 'sel' : '', { Woman: 'Women', Man: 'Men' }[n] || n); b.onclick = () => { filter = n; showVoices(); }; return b; })); voiceList($('voices'), showVoices); }
+function showVoices() { $('autoBox').replaceChildren(); autoBox($('autoBox'), showVoices); $('voiceFilter').replaceChildren(...['All', 'Favourites', 'Woman', 'Man', 'American', 'British', 'More accents'].map(n => { const b = el('button', n === filter ? 'sel' : '', { Woman: 'Women', Man: 'Men' }[n] || n); b.onclick = () => { filter = n; showVoices(); }; return b; })); voiceList($('voices'), showVoices); }
 $('says').onclick = function open() { sheet('Pronunciations', b => {
   prefs.says.forEach((p, n) => row(b, `${p[0]} sounds like ${p[1]}`, 'Tap to remove', false, () => { prefs.says.splice(n, 1); savePrefs(); reset(); open(); }));
   const a = el('input'), z = el('input'); a.type = z.type = 'text'; a.placeholder = 'Word, for example Hermione'; z.placeholder = 'Say it like, for example her my oh nee'; a.setAttribute('aria-label', 'Word'); z.setAttribute('aria-label', 'Say it like'); b.append(a, z);
   button(b, 'Add', () => { if (!a.value.trim() || !z.value.trim()) return; prefs.says.push([a.value.trim(), z.value.trim()]); savePrefs(); if (!playing) reset(); open(); });
 }); };
 
-$('credits').onclick = () => sheet('Credits', b => ['Voices run on Piper, free open-source speech software.', 'Mia, Noah, Zoe, Harper, Oliver, Lily, Jack, Sophie, Finn, Priya, Ethan and Erin come from the VCTK Corpus, University of Edinburgh (CC BY 4.0). The names are made up for this app.', 'Clara and Henry come from the Hi-Fi-CAPTAIN corpus (CC BY-NC-SA 4.0). Ryan is licensed CC BY-NC-SA 4.0. These three are for non-commercial use only.', 'Page scanning uses Tesseract. PDF reading uses PDF.js.'].forEach(t => { const p = el('p', '', t); p.style.margin = '0 0 12px'; b.append(p); }));
+$('credits').onclick = () => sheet('Credits', b => ['Lettering uses Shrikhand, Bowlby One, IBM Plex Mono and Gochi Hand, all free under the SIL Open Font License.', 'Voices run on Piper, free open-source speech software.', 'Mia, Noah, Zoe, Harper, Oliver, Lily, Jack, Sophie, Finn, Priya, Ethan and Erin come from the VCTK Corpus, University of Edinburgh (CC BY 4.0). The names are made up for this app.', 'Clara and Henry come from the Hi-Fi-CAPTAIN corpus (CC BY-NC-SA 4.0). Ryan is licensed CC BY-NC-SA 4.0. These three are for non-commercial use only.', 'Page scanning uses Tesseract. PDF reading uses PDF.js.'].forEach(t => { const p = el('p', '', t); p.style.margin = '0 0 12px'; b.append(p); }));
 
 /* ---------- Sheets and settings ---------- */
 const closeSheet = () => $('sheet').close();
@@ -389,7 +440,7 @@ function slider(body, label, min, max, st, value, show, fn) { const d = el('div'
 $('closeSheet').onclick = closeSheet; $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 $('sheet').onclose = () => { if ($('sample').dataset.id) $('sample').pause(); };
 $('chapterBtn').onclick = () => sheet('Chapters', b => sections.forEach((s, i) => row(b, s.title, fmtTime(s.paras.reduce((n, p) => n + p.length, 0) / 15 / prefs.speed), i === cur.s, () => { closeSheet(); jump(i, 0); })));
-$('voiceBtn').onclick = () => sheet('Voice', b => { const ul = el('ul'); ul.id = 'voices'; filter = 'All'; b.append(ul); voiceList(ul, closeSheet); });
+$('voiceBtn').onclick = () => sheet('Voice', b => { autoBox(b, () => $('voiceBtn').onclick()); if (prefs.auto) { tellerList(b); return; } const ul = el('ul'); ul.id = 'voices'; filter = 'All'; b.append(ul); voiceList(ul, closeSheet); });
 $('speedBtn').onclick = () => sheet('Speed', b => {
   const set = x => { prefs.speed = x; savePrefs(); audio.playbackRate = audio.defaultPlaybackRate = x; if (audio.loop) audio.playbackRate = 1; labels(); render(); }; let g;
   const move = slider(b, 'Speed', 0.5, 3, 0.05, prefs.speed, x => x.toFixed(2).replace(/0$/, '') + '×', x => { set(x); [...g.children].forEach(c => c.classList.toggle('sel', parseFloat(c.textContent) === x)); });
@@ -406,16 +457,17 @@ $('textBtn').onclick = () => sheet('Text and theme', b => {
   b.append(el('h3', '', 'Highlight')); grid(b, [['Each word', true], ['Sentence', false]], x => x === prefs.words, x => set('words', x));
 });
 const dark = matchMedia('(prefers-color-scheme: dark)'); dark.onchange = () => labels();
+function voiceLabel() { $('voiceBtn').firstChild.textContent = voiceOf(voiceAt(cur)).name; $('voiceBtn').lastChild.textContent = prefs.auto ? 'Auto voice' : 'Voice'; }
 function labels() {
   const r = document.documentElement; r.dataset.theme = prefs.theme === 'auto' ? (dark.matches ? 'night' : 'light') : prefs.theme; r.dataset.font = prefs.font; r.style.setProperty('--size', prefs.size + 'px'); r.style.setProperty('--lead', prefs.lead);
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(r).getPropertyValue('--bg').trim();
-  $('speedBtn').firstChild.textContent = prefs.speed + '×'; $('voiceBtn').firstChild.textContent = (VOICES.find(v => v.id === prefs.voice) || VOICES[0]).name; $('soundBtn').firstChild.textContent = SOUNDS.find(s => s[0] === prefs.sound)[1]; $('timerBtn').firstChild.textContent = sleepChapter ? 'Chapter' : sleepMin ? sleepMin + ' min' : 'Off';
+  $('speedBtn').firstChild.textContent = prefs.speed + '×'; voiceLabel(); $('soundBtn').firstChild.textContent = SOUNDS.find(s => s[0] === prefs.sound)[1]; $('timerBtn').firstChild.textContent = sleepChapter ? 'Chapter' : sleepMin ? sleepMin + ' min' : 'Off';
 }
 document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')); for (const t of ['library', 'voices', 'progress']) $('tab-' + t).hidden = t !== b.dataset.tab; scrollTo(0, 0); ({ library: showLibrary, voices: () => { filter = 'All'; showVoices(); }, progress: showProgress })[b.dataset.tab](); }; });
 
-if (!VOICES.some(v => v.id === prefs.voice)) prefs.voice = VOICES[0].id;
+for (const [k, d] of [['voice', VOICES[0].id], ['voiceW', 'p361'], ['voiceM', 'p360']]) if (!VOICES.some(v => v.id === prefs[k])) prefs[k] = d;
 labels(); icon(); showLibrary();
 $('install').hidden = !(/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
-window.__state = () => ({ playing, waiting, queue: queue.length, ahead: queued(), rate, cur, t: audio.currentTime, loop: audio.loop, speed: audio.playbackRate, ready: voiceReady });
+window.__state = () => ({ playing, waiting, queue: queue.length, ahead: queued(), rate, cur, t: audio.currentTime, loop: audio.loop, speed: audio.playbackRate, ready: voiceReady, voice: clip?.voice, next: queue.map(c => c.voice) });
 window.__speak = async (voice, text) => { const r = await ask({ type: 'speak', voice, text }); return { sr: r.sr, pcm: Array.from(r.audio, x => Math.round(x * 32767)) }; };
