@@ -1,29 +1,35 @@
 // Runs the voice on the phone itself. No text ever leaves the device.
+// Version 1.20.1 on purpose: people report newer versions hanging or crashing on iPhones with iOS 26.2 and later (onnxruntime issue 26827)
 import * as ort from './vendor/ort.wasm.min.mjs';
 import { phonemize } from './vendor/phonemizer.js';
 import { VOICES } from './voices.js';
-ort.env.wasm.numThreads = 1;
+ort.env.wasm.numThreads = self.crossOriginIsolated && new URL(location.href).searchParams.get('cores') === '2' ? 2 : 1; // two cores are about 1.7 times faster
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 const CACHE = 'voices-v1';
 let session = null, cfg = null, loaded = null;
 
-async function getFile(url, report) {
+const coming = new Map(); // two requests for the same voice share one download
+function getFile(url, report, quiet) {
+  if (!coming.has(url)) coming.set(url, download(url, report, quiet).finally(() => coming.delete(url)));
+  return coming.get(url);
+}
+async function download(url, report, quiet) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(url);
   if (hit) return hit.arrayBuffer();
-  const res = await fetch(url);
+  const res = await fetch(url).catch(e => { throw new Error('Voice download failed: ' + e.message); });
   if (!res.ok) throw new Error('Voice download failed (' + res.status + ')');
   const total = +res.headers.get('content-length') || 0, parts = [];
   let got = 0;
   for (const rd = res.body.getReader(); ;) {
-    const { done, value } = await rd.read();
+    const { done, value } = await rd.read().catch(e => { throw new Error('Voice download was cut off: ' + e.message); });
     if (done) break;
     parts.push(value); got += value.length;
-    if (report && total) postMessage({ type: 'progress', value: got / total });
+    if (report && total) postMessage({ type: 'progress', quiet, value: got / total });
   }
   if (total && got < total) throw new Error('Voice download was cut off');
   const blob = new Blob(parts);
-  await cache.put(url, new Response(blob));
+  await cache.put(url, new Response(blob)).catch(() => {}); // a full phone can still read, it just downloads again next time
   return blob.arrayBuffer();
 }
 
@@ -86,12 +92,12 @@ async function speak(text) {
 
 let chain = Promise.resolve();
 onmessage = ({ data }) => {
+  if (data.type === 'fetch') { // only save it on the phone, for later, without holding up the reading
+    const v = VOICES.find(x => x.id === data.voice), end = error => postMessage({ type: 'done', id: data.id, error });
+    (v && v.url !== loaded ? getFile(v.url + '.json').then(() => getFile(v.url, true, true)) : Promise.resolve()).then(() => end(), e => end(String(e?.message || e))); return;
+  }
   chain = chain.then(async () => {
     try {
-      if (data.type === 'fetch') { // only save it on the phone, for later
-        const v = VOICES.find(x => x.id === data.voice); if (v && v.url !== loaded) { await getFile(v.url + '.json'); await getFile(v.url, true); }
-        return postMessage({ type: 'done', id: data.id });
-      }
       await load(data.voice);
       if (data.type === 'load') return postMessage({ type: 'done', id: data.id });
       const r = await speak(data.text);

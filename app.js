@@ -232,26 +232,42 @@ $('searchBtn').onclick = () => sheet('Search', b => {
 });
 
 /* ---------- Voice ---------- */
-let worker = null, callId = 0, voiceReady = ''; const calls = new Map();
+let worker = null, callId = 0, voiceReady = '', silent = 0, retries = 0; const calls = new Map();
+const IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let cores = globalThis.crossOriginIsolated && !IPHONE && // two cores are not proven on iPhones yet
+  localStorage.getItem('cores') !== '1' ? 2 : 1;
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker('./tts-worker.js', { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (data.type === 'progress') { setStatus(`Downloading voice, one time only: ${Math.round(data.value * 100)}%`); return; }
-    const c = calls.get(data.id); calls.delete(data.id); if (c) data.error ? c.no(new Error(data.error)) : c.ok(data);
+  const w = worker = new Worker('./tts-worker.js?cores=' + cores, { type: 'module' }); silent = 0;
+  w.onmessage = ({ data }) => {
+    if (w !== worker) return; silent = 0;
+    if (data.type === 'progress') { if (!data.quiet) setStatus(`Downloading voice, one time only: ${Math.round(data.value * 100)}%. Keep the screen on.`); return; }
+    const c = calls.get(data.id); if (!c) return;
+    if (data.error && cores === 2 && !/download/i.test(data.error)) return restart(data.error);
+    calls.delete(data.id); if (data.error) c.no(new Error(data.error)); else { if (data.audio) retries = 0; c.ok(data); }
   };
-  worker.onerror = e => { e.preventDefault?.(); worker?.terminate(); worker = null; voiceReady = ''; const p = [...calls.values()]; calls.clear(); p.forEach(c => c.no(new Error('The voice stopped working: ' + (e.message || 'unknown')))); };
-  return worker;
+  w.onerror = e => { e.preventDefault?.(); if (w === worker) restart(e.message || 'unknown'); };
+  return w;
 }
-const ask = msg => new Promise((ok, no) => { const id = ++callId, w = getWorker(); calls.set(id, { ok, no }); w.postMessage({ voice: voiceAt(cur), ...msg, id }); });
+// The phone can stop the voice without saying so. Start it again and repeat what was asked, on one core if two did not work.
+function restart(why) {
+  console.warn('Voice restarted:', why); worker?.terminate(); worker = null; voiceReady = '';
+  if (cores === 2) { cores = 1; localStorage.setItem('cores', 1); } else if (++retries > 2) { retries = 0; const p = [...calls.values()]; calls.clear(); p.forEach(c => c.no(new Error('The voice stopped working: ' + why))); return; }
+  if (calls.size) { const w = getWorker(); for (const c of calls.values()) w.postMessage(c.msg); }
+}
+let waited = 0;
+setInterval(() => { // counts only while the app is awake, so a locked screen is not mistaken for a stall
+  if (calls.size && ++silent > (globalThis.__limit || 45)) restart('no answer');
+  waited = waiting ? waited + 1 : 0; if (waited > 2 && /^Preparing/.test($('status').textContent)) setStatus(`${voiceReady ? 'Preparing the voice, making the first words' : 'Preparing the voice, loading it'}: ${waited}s`);
+}, 1000);
+const ask = msg => new Promise((ok, no) => { const id = ++callId, w = getWorker(), m = { voice: voiceAt(cur), ...msg, id }; if (!calls.size) silent = 0; calls.set(id, { ok, no, msg: m }); w.postMessage(m); });
 async function loadVoice() {
   const v = voiceAt(cur); try {
-    await ask({ type: 'load', voice: v }); if (v !== voiceAt(cur)) return; voiceReady = v; setStatus(waiting ? 'Preparing the voice' : '');
-    if (prefs.auto) { await ask({ type: 'fetch', voice: v === prefs.voiceW ? prefs.voiceM : prefs.voiceW }); if (!waiting) setStatus(''); } // have the other voice on the phone before its chapter comes
-    make();
+    await ask({ type: 'load', voice: v }); if (v !== voiceAt(cur)) return; voiceReady = v; setStatus(waiting ? 'Preparing the voice' : ''); make();
+    if (prefs.auto) ask({ type: 'fetch', voice: v === prefs.voiceW ? prefs.voiceM : prefs.voiceW }).catch(console.warn); // have the other voice on the phone before its chapter comes
   } catch (e) { voiceError(e); }
 }
-function voiceError(e) { console.error(e); setStatus(navigator.onLine ? 'The voice could not load. Tap play to try again.' : 'You are offline. Connect once to download this voice.', true); }
+function voiceError(e) { console.error(e); setStatus(navigator.onLine ? `The voice could not start (${String(e?.message || e).slice(0, 90)}). Tap play to try again.` : 'You are offline. Connect once to download this voice.', true); }
 function setStatus(t, bad = false) { $('status').textContent = t; $('status').classList.toggle('bad', bad); }
 const sayAs = t => { for (const [a, z] of prefs.says) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), () => z); return t; };
 
@@ -259,7 +275,7 @@ const sayAs = t => { for (const [a, z] of prefs.says) t = t.replace(new RegExp(`
    Sentences are joined into short clips and made several minutes ahead,
    so the phone can keep playing after the screen locks. */
 const AHEAD = 300, READY = 20;
-let rate = 0.4; // seconds of work per second of speech, measured on this device
+let measured = false, rate = 0.4; // seconds of work per second of speech, measured on this device
 let playing = false, run = 0, queue = [], clip = null, making = false, genPos = null, waiting = false, reserve = 0, sleepAt = 0, sleepMin = 0, sleepChapter = false;
 const queued = () => queue.reduce((a, c) => a + c.dur, 0);
 const buffered = () => (queued() + (clip && !audio.loop ? Math.max(0, clip.dur - audio.currentTime) : 0)) / prefs.speed; // seconds until we run out
@@ -285,7 +301,7 @@ async function make() {
       const s = genPos.s, v = voiceAt(genPos), list = [], chunks = []; let t = 0, sr = 22050; const want = Math.min(25, Math.max(2, buffered() / rate * 0.4)); // first words fast, longer clips later
       while (genPos && genPos.s === s && t < want && voiceAt(genPos) === v) {
         const x = sentences(s)[genPos.i], t0 = performance.now(), r = await ask({ type: 'speak', voice: v, text: sayAs(x.text) }); if (my !== run) return;
-        if (voiceReady === v && r.audio.length > r.sr) rate = rate * 0.7 + (performance.now() - t0) / 1000 / (r.audio.length / r.sr) * 0.3;
+        if (voiceReady === v && r.audio.length > r.sr) measured = true, rate = rate * 0.7 + (performance.now() - t0) / 1000 / (r.audio.length / r.sr) * 0.3;
         voiceReady = v; sr = r.sr; list.push({ i: genPos.i, t, d: r.audio.length / sr }); const gap = new Float32Array(Math.round(sr * (x.last ? 0.5 : 0.22))); chunks.push(r.audio, gap); t += (r.audio.length + gap.length) / sr; genPos = step(genPos);
       }
       queue.push({ s, voice: v, marks: list, dur: t, url: wav(chunks, sr), loud: loudness(chunks, sr), end: !genPos });
@@ -440,7 +456,7 @@ function slider(body, label, min, max, st, value, show, fn) { const d = el('div'
 $('closeSheet').onclick = closeSheet; $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 $('sheet').onclose = () => { if ($('sample').dataset.id) $('sample').pause(); };
 $('chapterBtn').onclick = () => sheet('Chapters', b => sections.forEach((s, i) => row(b, s.title, fmtTime(s.paras.reduce((n, p) => n + p.length, 0) / 15 / prefs.speed), i === cur.s, () => { closeSheet(); jump(i, 0); })));
-$('voiceBtn').onclick = () => sheet('Voice', b => { autoBox(b, () => $('voiceBtn').onclick()); if (prefs.auto) { tellerList(b); return; } const ul = el('ul'); ul.id = 'voices'; filter = 'All'; b.append(ul); voiceList(ul, closeSheet); });
+$('voiceBtn').onclick = () => sheet('Voice', b => { if (measured) b.append(el('p', 'dim', `On this device, 10 seconds of speech takes ${(rate * 10).toFixed(1)} seconds to make (${cores === 2 ? 'two cores' : 'one core'}).`)); autoBox(b, () => $('voiceBtn').onclick()); if (prefs.auto) { tellerList(b); return; } const ul = el('ul'); ul.id = 'voices'; filter = 'All'; b.append(ul); voiceList(ul, closeSheet); });
 $('speedBtn').onclick = () => sheet('Speed', b => {
   const set = x => { prefs.speed = x; savePrefs(); audio.playbackRate = audio.defaultPlaybackRate = x; if (audio.loop) audio.playbackRate = 1; labels(); render(); }; let g;
   const move = slider(b, 'Speed', 0.5, 3, 0.05, prefs.speed, x => x.toFixed(2).replace(/0$/, '') + '×', x => { set(x); [...g.children].forEach(c => c.classList.toggle('sel', parseFloat(c.textContent) === x)); });
@@ -469,5 +485,5 @@ for (const [k, d] of [['voice', VOICES[0].id], ['voiceW', 'p361'], ['voiceM', 'p
 labels(); icon(); showLibrary();
 $('install').hidden = !(/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
-window.__state = () => ({ playing, waiting, queue: queue.length, ahead: queued(), rate, cur, t: audio.currentTime, loop: audio.loop, speed: audio.playbackRate, ready: voiceReady, voice: clip?.voice, next: queue.map(c => c.voice) });
+window.__state = () => ({ playing, waiting, queue: queue.length, ahead: queued(), rate, cur, t: audio.currentTime, loop: audio.loop, speed: audio.playbackRate, ready: voiceReady, cores, voice: clip?.voice, next: queue.map(c => c.voice) });
 window.__speak = async (voice, text) => { const r = await ask({ type: 'speak', voice, text }); return { sr: r.sr, pcm: Array.from(r.audio, x => Math.round(x * 32767)) }; };
