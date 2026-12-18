@@ -1,10 +1,21 @@
 // Runs the voice on the phone itself. No text ever leaves the device.
-// Version 1.20.1 on purpose: people report newer versions hanging or crashing on iPhones with iOS 26.2 and later (onnxruntime issue 26827)
-import * as ort from './vendor/ort.wasm.min.mjs';
 import { phonemize } from './vendor/phonemizer.js';
 import { VOICES } from './voices.js';
-ort.env.wasm.numThreads = self.crossOriginIsolated && new URL(location.href).searchParams.get('cores') === '2' ? 2 : 1; // two cores are about 1.7 times faster
-ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
+// Two engines. "simple" (onnxruntime-web 1.17.3) uses one core and no shared memory, which iPhones can refuse or hang on.
+// The other (1.20.1) uses two cores and is about 1.7 times faster where the browser allows it. Do not upgrade either: newer ones are reported to fail on iPhones.
+const options = new URL(location.href).searchParams, twoCores = self.crossOriginIsolated && options.get('cores') === '2', plain = options.get('plain') === '1';
+const stage = text => postMessage({ type: 'stage', text }), vendor = f => new URL('./vendor/' + f, import.meta.url).href;
+let ort = null;
+async function engine() {
+  if (ort) return;
+  stage('getting the voice engine');
+  const name = twoCores ? 'ort-wasm' : 'ort-simple', o = await import(twoCores ? './vendor/ort.wasm.min.mjs' : './vendor/ort-simple.mjs');
+  // Each engine is stored as two files because of an upload size limit
+  const all = new Blob(await Promise.all([0, 1].map(async n => { const r = await fetch(vendor(`${name}.part${n}`)); if (!r.ok) throw new Error('Voice engine download failed (' + r.status + ')'); return r.blob(); })), { type: 'application/wasm' });
+  o.env.wasm.numThreads = twoCores ? 2 : 1;
+  if (twoCores) { o.env.wasm.wasmPaths = vendor(''); o.env.wasm.wasmBinary = await all.arrayBuffer(); } else { o.env.wasm.proxy = false; o.env.wasm.wasmPaths = { 'ort-wasm-simd.wasm': URL.createObjectURL(all) }; }
+  ort = o;
+}
 const CACHE = 'voices-v1';
 let session = null, cfg = null, loaded = null;
 
@@ -16,7 +27,7 @@ function getFile(url, report, quiet) {
 async function download(url, report, quiet) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(url);
-  if (hit) return hit.arrayBuffer();
+  if (hit) { const saved = await hit.arrayBuffer(), size = VOICES.find(v => v.url === url)?.size; if (!size || saved.byteLength === size) return saved; await cache.delete(url); } // damaged copy: download it again
   const res = await fetch(url).catch(e => { throw new Error('Voice download failed: ' + e.message); });
   if (!res.ok) throw new Error('Voice download failed (' + res.status + ')');
   const total = +res.headers.get('content-length') || 0, parts = [];
@@ -38,16 +49,13 @@ async function load(id) {
   const voice = VOICES.find(v => v.id === id) || VOICES[0];
   const pick = () => { speaker = voice.speaker ? cfg.speaker_id_map[voice.speaker] : 0; };
   if (loaded === voice.url) return pick(); // several voices share one download
+  stage('opening the voice file');
   const json = JSON.parse(new TextDecoder().decode(await getFile(voice.url + '.json')));
   const model = await getFile(voice.url, true);
   if (session) { await session.release(); session = null; loaded = null; }
-  // The voice engine is stored as two files because of an upload size limit; join them before first use
-  if (!ort.env.wasm.wasmBinary) ort.env.wasm.wasmBinary = await new Blob(await Promise.all([0, 1].map(async n => {
-    const r = await fetch(new URL('./vendor/ort-wasm.part' + n, import.meta.url));
-    if (!r.ok) throw new Error('Voice engine download failed (' + r.status + ')');
-    return r.blob();
-  }))).arrayBuffer();
-  session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] });
+  await engine(); stage('starting the voice engine');
+  session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'], ...(plain ? { graphOptimizationLevel: 'disabled', enableMemPattern: false, enableCpuMemArena: false } : {}) });
+  stage('making the first words');
   cfg = json; loaded = voice.url; pick();
 }
 

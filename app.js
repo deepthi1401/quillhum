@@ -238,9 +238,10 @@ let cores = globalThis.crossOriginIsolated && !IPHONE && // two cores are not pr
   localStorage.getItem('cores') !== '1' ? 2 : 1;
 function getWorker() {
   if (worker) return worker;
-  const w = worker = new Worker('./tts-worker.js?cores=' + cores, { type: 'module' }); silent = 0;
+  const w = worker = new Worker(`./tts-worker.js?cores=${cores}&plain=${retries ? 1 : 0}`, { type: 'module' }); silent = 0;
   w.onmessage = ({ data }) => {
     if (w !== worker) return; silent = 0;
+    if (data.type === 'stage') { stageNow = data.text; return; }
     if (data.type === 'progress') { if (!data.quiet) setStatus(`Downloading voice, one time only: ${Math.round(data.value * 100)}%. Keep the screen on.`); return; }
     const c = calls.get(data.id); if (!c) return;
     if (data.error && cores === 2 && !/download/i.test(data.error)) return restart(data.error);
@@ -252,22 +253,48 @@ function getWorker() {
 // The phone can stop the voice without saying so. Start it again and repeat what was asked, on one core if two did not work.
 function restart(why) {
   console.warn('Voice restarted:', why); worker?.terminate(); worker = null; voiceReady = '';
-  if (cores === 2) { cores = 1; localStorage.setItem('cores', 1); } else if (++retries > 2) { retries = 0; const p = [...calls.values()]; calls.clear(); p.forEach(c => c.no(new Error('The voice stopped working: ' + why))); return; }
+  if (cores === 2) { cores = 1; localStorage.setItem('cores', 1); } else if (++retries > 1) { retries = 0; const p = [...calls.values()]; calls.clear(); p.forEach(c => c.no(new Error(`${why} while ${stageNow}`))); return; }
   if (calls.size) { const w = getWorker(); for (const c of calls.values()) w.postMessage(c.msg); }
 }
-let waited = 0;
+let waited = 0, stageNow = 'loading it';
 setInterval(() => { // counts only while the app is awake, so a locked screen is not mistaken for a stall
   if (calls.size && ++silent > (globalThis.__limit || 45)) restart('no answer');
-  waited = waiting ? waited + 1 : 0; if (waited > 2 && /^Preparing/.test($('status').textContent)) setStatus(`${voiceReady ? 'Preparing the voice, making the first words' : 'Preparing the voice, loading it'}: ${waited}s`);
+  waited = waiting ? waited + 1 : 0; if (waited > 2 && /^Preparing/.test($('status').textContent)) setStatus(`Preparing the voice: ${voiceReady ? 'making the first words' : stageNow}${retries ? ' (second try)' : ''}, ${waited}s`);
 }, 1000);
 const ask = msg => new Promise((ok, no) => { const id = ++callId, w = getWorker(), m = { voice: voiceAt(cur), ...msg, id }; if (!calls.size) silent = 0; calls.set(id, { ok, no, msg: m }); w.postMessage(m); });
 async function loadVoice() {
-  const v = voiceAt(cur); try {
+  if (phoneVoice()) { voiceReady = 'phone'; setStatus(''); return; }
+  gaveUp = false; const v = voiceAt(cur); try {
     await ask({ type: 'load', voice: v }); if (v !== voiceAt(cur)) return; voiceReady = v; setStatus(waiting ? 'Preparing the voice' : ''); make();
     if (prefs.auto) ask({ type: 'fetch', voice: v === prefs.voiceW ? prefs.voiceM : prefs.voiceW }).catch(console.warn); // have the other voice on the phone before its chapter comes
   } catch (e) { voiceError(e); }
 }
-function voiceError(e) { console.error(e); setStatus(navigator.onLine ? `The voice could not start (${String(e?.message || e).slice(0, 90)}). Tap play to try again.` : 'You are offline. Connect once to download this voice.', true); }
+let gaveUp = false; // after a failure, wait for the reader to tap play or pick a voice
+function voiceError(e) { gaveUp = true; console.error(e); setStatus(navigator.onLine ? `The voice could not start (${String(e?.message || e).slice(0, 90)}). Tap play to try again.` : 'You are offline. Connect once to download this voice.', true);
+  if ('speechSynthesis' in window && book) { const b = el('button', 'primary', IPHONE ? 'Use the iPhone’s voice instead' : 'Use this device’s voice instead'); b.id = 'usePhone'; b.onclick = () => { setPhoneVoice(true); play(); }; $('status').append(b); }
+}
+/* The device's own voice: plainer, and it can stop when the screen locks, but it always starts */
+const phoneVoice = () => !!prefs.phoneVoice && 'speechSynthesis' in window;
+let sayRun = 0, utter = null;
+function hush() { sayRun++; if (utter) { utter = null; speechSynthesis.cancel(); } }
+function setPhoneVoice(on) { pause(); reset(); prefs.phoneVoice = on; savePrefs(); worker?.terminate(); worker = null; calls.clear(); retries = 0; voiceReady = ''; loadVoice(); labels(); }
+function deviceVoice() {
+  const all = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)), man = voiceOf(voiceAt(cur)).who === 'Man', names = man ? ['Daniel', 'Aaron', 'Arthur', 'Nathan', 'Evan', 'Rishi', 'Guy', 'David', 'Mark'] : ['Samantha', 'Ava', 'Zoe', 'Allison', 'Karen', 'Moira', 'Tessa', 'Aria', 'Zira'];
+  for (const n of names) { const v = all.filter(x => x.name.includes(n)); if (v.length) return v.find(x => /premium|enhanced/i.test(x.name + x.voiceURI)) || v[0]; } return all.find(v => v.default) || all[0] || null;
+}
+function sayNext() {
+  const my = ++sayRun, t0 = Date.now(), u = utter = new SpeechSynthesisUtterance(sayAs(sentences(cur.s)[cur.i].text)), v = deviceVoice(); // kept in a variable, or the browser may drop it half way
+  u.lang = v?.lang || 'en-US'; if (v) u.voice = v; u.rate = Math.min(2, prefs.speed);
+  u.onend = () => {
+    if (my !== sayRun || !playing) return; listened((Date.now() - t0) / 1000); const p = step(cur); if (!p) { finish(); return; }
+    const turned = p.s !== cur.s; cur = p; render(); savePos();
+    if (sleepAt && Date.now() > sleepAt) { sleepAt = sleepMin = 0; labels(); pause(); setStatus('Sleep timer ended. Good night!'); return; }
+    if (sleepChapter && turned) { sleepChapter = false; labels(); pause(); setStatus('Stopped at the end of the chapter.'); return; }
+    sayNext();
+  };
+  u.onerror = e => { if (my !== sayRun || !playing) return; pause(); setStatus(`The device’s voice stopped (${e.error}). Tap play to go on.`, true); };
+  speechSynthesis.speak(u);
+}
 function setStatus(t, bad = false) { $('status').textContent = t; $('status').classList.toggle('bad', bad); }
 const sayAs = t => { for (const [a, z] of prefs.says) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), () => z); return t; };
 
@@ -294,7 +321,7 @@ function loudness(chunks, sr) { // 20 values a second, for the worm
 const SILENCE = wav([new Float32Array(44100)], 22050);
 function step(p, d = 1) { let { s, i } = p; i += d; while (i >= sentences(s).length) { if (++s >= sections.length) return null; i = 0; } while (i < 0) { if (--s < 0) return null; i = sentences(s).length - 1; } return { s, i }; }
 async function make() {
-  if (making || !book) return;
+  if (making || gaveUp || !book || phoneVoice()) return;
   making = true; const my = run;
   try {
     while (my === run && genPos && queued() < (playing ? AHEAD : READY)) {
@@ -322,15 +349,16 @@ function nextClip() {
 }
 // A silent loop keeps the iPhone's audio session open while the first words are made
 function hold() { if (audio.loop && !audio.paused) return; audio.loop = true; audio.src = SILENCE; audio.play().catch(() => {}); }
-function reset() { run++; queue.forEach(c => URL.revokeObjectURL(c.url)); queue = []; if (clip) URL.revokeObjectURL(clip.url); clip = null; waiting = false; reserve = 0; genPos = book ? { ...cur } : null; }
+function reset() { hush(); run++; queue.forEach(c => URL.revokeObjectURL(c.url)); queue = []; if (clip) URL.revokeObjectURL(clip.url); clip = null; waiting = false; reserve = 0; genPos = book ? { ...cur } : null; }
 function icon() { $('play').innerHTML = playing ? PAUSE : PLAY; $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play'); mini(); if (navigator.mediaSession) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; }
 function play() {
   if (!book || playing) return;
-  $('sample').pause(); playing = true; icon(); setStatus('');
+  gaveUp = false; $('sample').pause(); playing = true; icon(); setStatus('');
+  if (phoneVoice()) { render(); sayNext(); ambient(); return; }
   if (clip) { audio.playbackRate = prefs.speed; audio.play().catch(() => pause()); make(); } else if (canStart()) nextClip(); else { waiting = true; setStatus('Preparing the voice'); hold(); mediaInfo(); make(); }
   ambient(); animate();
 }
-function pause() { playing = false; audio.pause(); $('ambient').pause(); if (waiting) { waiting = false; setStatus(''); } icon(); savePos(); saveStats(); moveWorm($('worm'), 0); }
+function pause() { playing = false; hush(); audio.pause(); $('ambient').pause(); if (waiting) { waiting = false; setStatus(''); } icon(); savePos(); saveStats(); moveWorm($('worm'), 0); }
 function finish() {
   const first = !book.finished; reset(); pause(); book.finished = true; book.progress = 1; if (first) stats.finished++; saveStats(); savePos(); setStatus('The end. What a feast!'); confetti($('confetti')); badgesCheck(); cur = { s: 0, i: 0 }; genPos = { ...cur };
 }
@@ -456,7 +484,7 @@ function slider(body, label, min, max, st, value, show, fn) { const d = el('div'
 $('closeSheet').onclick = closeSheet; $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 $('sheet').onclose = () => { if ($('sample').dataset.id) $('sample').pause(); };
 $('chapterBtn').onclick = () => sheet('Chapters', b => sections.forEach((s, i) => row(b, s.title, fmtTime(s.paras.reduce((n, p) => n + p.length, 0) / 15 / prefs.speed), i === cur.s, () => { closeSheet(); jump(i, 0); })));
-$('voiceBtn').onclick = () => sheet('Voice', b => { if (measured) b.append(el('p', 'dim', `On this device, 10 seconds of speech takes ${(rate * 10).toFixed(1)} seconds to make (${cores === 2 ? 'two cores' : 'one core'}).`)); autoBox(b, () => $('voiceBtn').onclick()); if (prefs.auto) { tellerList(b); return; } const ul = el('ul'); ul.id = 'voices'; filter = 'All'; b.append(ul); voiceList(ul, closeSheet); });
+$('voiceBtn').onclick = () => sheet('Voice', b => { if (measured) b.append(el('p', 'dim', `On this device, 10 seconds of speech takes ${(rate * 10).toFixed(1)} seconds to make (${cores === 2 ? 'two cores' : 'one core'}).`)); autoBox(b, () => $('voiceBtn').onclick()); if ('speechSynthesis' in window) toggle(b, IPHONE ? 'iPhone’s own voice' : 'This device’s own voice', 'Plainer, but starts at once. Can stop when the screen locks', phoneVoice(), () => { const was = playing; setPhoneVoice(!prefs.phoneVoice); if (was) play(); $('voiceBtn').onclick(); }); if (prefs.auto) { tellerList(b); return; } const ul = el('ul'); ul.id = 'voices'; filter = 'All'; b.append(ul); voiceList(ul, closeSheet); });
 $('speedBtn').onclick = () => sheet('Speed', b => {
   const set = x => { prefs.speed = x; savePrefs(); audio.playbackRate = audio.defaultPlaybackRate = x; if (audio.loop) audio.playbackRate = 1; labels(); render(); }; let g;
   const move = slider(b, 'Speed', 0.5, 3, 0.05, prefs.speed, x => x.toFixed(2).replace(/0$/, '') + '×', x => { set(x); [...g.children].forEach(c => c.classList.toggle('sel', parseFloat(c.textContent) === x)); });
@@ -473,7 +501,7 @@ $('textBtn').onclick = () => sheet('Text and theme', b => {
   b.append(el('h3', '', 'Highlight')); grid(b, [['Each word', true], ['Sentence', false]], x => x === prefs.words, x => set('words', x));
 });
 const dark = matchMedia('(prefers-color-scheme: dark)'); dark.onchange = () => labels();
-function voiceLabel() { $('voiceBtn').firstChild.textContent = voiceOf(voiceAt(cur)).name; $('voiceBtn').lastChild.textContent = prefs.auto ? 'Auto voice' : 'Voice'; }
+function voiceLabel() { $('voiceBtn').firstChild.textContent = phoneVoice() ? 'Device' : voiceOf(voiceAt(cur)).name; $('voiceBtn').lastChild.textContent = prefs.auto ? 'Auto voice' : 'Voice'; }
 function labels() {
   const r = document.documentElement; r.dataset.theme = prefs.theme === 'auto' ? (dark.matches ? 'night' : 'light') : prefs.theme; r.dataset.font = prefs.font; r.style.setProperty('--size', prefs.size + 'px'); r.style.setProperty('--lead', prefs.lead);
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(r).getPropertyValue('--bg').trim();

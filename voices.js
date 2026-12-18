@@ -1,7 +1,7 @@
 const P = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/', SHARED = P + 'en_GB/vctk/medium/en_GB-vctk-medium.onnx';
-const solo = (id, name, who, accent) => ({ id, name, who, accent, url: `${P}en_US/${id}/medium/en_US-${id}-medium.onnx` });
+const solo = (id, name, who, accent) => ({ id, name, who, accent, url: `${P}en_US/${id}/medium/en_US-${id}-medium.onnx`, size: 63221984 });
 // These share a single download. Speaker ages (19 to 28) come from the VCTK corpus speaker list.
-const vctk = (speaker, name, who, accent) => ({ id: speaker, speaker, name, who, accent, url: SHARED });
+const vctk = (speaker, name, who, accent) => ({ id: speaker, speaker, name, who, accent, url: SHARED, size: 76972979 });
 export const VOICES = [
   solo('hfc_female', 'Clara', 'Woman', 'American'), solo('hfc_male', 'Henry', 'Man', 'American'),
   vctk('p361', 'Mia', 'Woman', 'American'), vctk('p360', 'Noah', 'Man', 'American'),
