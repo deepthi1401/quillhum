@@ -16,6 +16,8 @@ async function engine() {
   if (twoCores) { o.env.wasm.wasmPaths = vendor(''); o.env.wasm.wasmBinary = await all.arrayBuffer(); } else { o.env.wasm.proxy = false; o.env.wasm.wasmPaths = { 'ort-wasm-simd.wasm': URL.createObjectURL(all) }; }
   ort = o;
 }
+// A failure nobody is waiting for would otherwise look like endless loading
+addEventListener('unhandledrejection', e => postMessage({ type: 'crash', error: String(e.reason?.message || e.reason) }));
 const CACHE = 'voices-v1';
 let session = null, cfg = null, loaded = null;
 

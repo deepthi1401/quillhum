@@ -241,6 +241,7 @@ function getWorker() {
   const w = worker = new Worker(`./tts-worker.js?cores=${cores}&plain=${retries ? 1 : 0}`, { type: 'module' }); silent = 0;
   w.onmessage = ({ data }) => {
     if (w !== worker) return; silent = 0;
+    if (data.type === 'crash') { restart(data.error); return; }
     if (data.type === 'stage') { stageNow = data.text; return; }
     if (data.type === 'progress') { if (!data.quiet) setStatus(`Downloading voice, one time only: ${Math.round(data.value * 100)}%. Keep the screen on.`); return; }
     const c = calls.get(data.id); if (!c) return;
