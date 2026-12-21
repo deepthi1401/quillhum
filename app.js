@@ -2,6 +2,7 @@ import { parseBook, parseText, scanImages, splitSentences } from './parser.js';
 import { VOICES } from './voices.js';
 import { analyse, partAt } from './pov.js';
 import { WORM, moveWorm, wormSays, SOUNDS, makeSound, confetti, CARDS, quoteCard } from './fun.js';
+import { GIFTS, CHECKED } from './gifts.js';
 const $ = id => document.getElementById(id);
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const audio = $('audio');
@@ -19,7 +20,7 @@ const tx = async (stores, mode, fn) => {
 };
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return d; } };
 const prefs = load('prefs', { voice: VOICES[0].id, auto: false, voiceW: 'p361', voiceM: 'p360', speed: 1, size: 19, lead: 1.6, font: 'serif', theme: 'auto', words: true, sound: 'none', soundVol: 0.5, goal: 20, stars: [], shelves: [], says: [] });
-const stats = load('stats', { days: {}, finished: 0, night: false, quotes: 0, goalDay: '', got: [] });
+const stats = load('stats', { days: {}, finished: 0, night: false, quotes: 0, goalDay: '', got: [], gifts: {} });
 const savePrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs)), saveStats = () => localStorage.setItem('stats', JSON.stringify(stats));
 let toastTimer; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2600); };
 
@@ -287,7 +288,10 @@ function sayNext() {
   const my = ++sayRun, t0 = Date.now(), u = utter = new SpeechSynthesisUtterance(sayAs(sentences(cur.s)[cur.i].text)), v = deviceVoice(); // kept in a variable, or the browser may drop it half way
   u.lang = v?.lang || 'en-US'; if (v) u.voice = v; u.rate = Math.min(2, prefs.speed);
   u.onend = () => {
-    if (my !== sayRun || !playing) return; listened((Date.now() - t0) / 1000); const p = step(cur); if (!p) { finish(); return; }
+    if (my !== sayRun || !playing) return;
+    // With the screen off, the iPhone silences its voice but still says each sentence ended, so the book raced ahead with no sound
+    if (document.hidden && Date.now() - t0 < u.text.length * 20 / u.rate) { pause(); setStatus('The iPhone’s own voice stops when the screen is off. To listen with the screen off, switch it off under Voice and use Clara.', true); return; }
+    listened((Date.now() - t0) / 1000); const p = step(cur); if (!p) { finish(); return; }
     const turned = p.s !== cur.s; cur = p; render(); savePos();
     if (sleepAt && Date.now() > sleepAt) { sleepAt = sleepMin = 0; labels(); pause(); setStatus('Sleep timer ended. Good night!'); return; }
     if (sleepChapter && turned) { sleepChapter = false; labels(); pause(); setStatus('Stopped at the end of the chapter.'); return; }
@@ -356,7 +360,7 @@ function play() {
   if (!book || playing) return;
   gaveUp = false; $('sample').pause(); playing = true; icon(); setStatus('');
   if (phoneVoice()) { render(); sayNext(); ambient(); return; }
-  if (clip) { audio.playbackRate = prefs.speed; audio.play().catch(() => pause()); make(); } else if (canStart()) nextClip(); else { waiting = true; setStatus('Preparing the voice'); hold(); mediaInfo(); make(); }
+  if (clip) { audio.playbackRate = prefs.speed; audio.play().catch(() => pause()); wake(); make(); } else if (canStart()) nextClip(); else { waiting = true; setStatus('Preparing the voice'); hold(); mediaInfo(); make(); }
   ambient(); animate();
 }
 function pause() { playing = false; hush(); audio.pause(); $('ambient').pause(); if (waiting) { waiting = false; setStatus(''); } icon(); savePos(); saveStats(); moveWorm($('worm'), 0); }
@@ -371,7 +375,18 @@ function jump(s, i, start = playing) {
 }
 audio.onended = () => { if (playing && !audio.loop) nextClip(); };
 // Paused by a phone call, headphones being unplugged, or the lock screen
-audio.onpause = () => { if (playing && clip && !audio.loop && !audio.ended && audio.src === clip.url && audio.currentTime < (audio.duration || 1e9) - 0.3) pause(); };
+// After a pause from the lock screen, the iPhone can leave resumed audio silent. If it has not moved on,
+// pause and play it again (what tapping pause and play did by hand), then reload the clip if that fails too.
+let wakeT = 0, quiet = 0;
+function wake(tries = 2) {
+  clearTimeout(wakeT); const t = audio.currentTime;
+  wakeT = setTimeout(() => {
+    if (!playing || !clip || audio.loop || waiting || audio.currentTime !== t) return; quiet = Date.now() + 1000;
+    if (tries === 2) audio.pause(); else { const mine = clip; audio.src = clip.url; audio.playbackRate = audio.defaultPlaybackRate = prefs.speed; audio.addEventListener('loadedmetadata', () => { if (clip === mine) audio.currentTime = t; }, { once: true }); }
+    audio.play().catch(() => {}); if (tries > 1) wake(tries - 1);
+  }, 1500);
+}
+audio.onpause = () => { if (Date.now() > quiet && playing && clip && !audio.loop && !audio.ended && audio.src === clip.url && audio.currentTime < (audio.duration || 1e9) - 0.3) pause(); };
 let lastTick = 0;
 audio.ontimeupdate = () => {
   if (!clip || audio.loop) return; const now = Date.now(); if (playing && now - lastTick < 1500) listened((now - lastTick) / 1000); lastTick = now;
@@ -394,7 +409,8 @@ const hop = d => { const p = step(cur, d); if (p) jump(p.s, p.i); }, hopCh = d =
 $('play').onclick = () => playing ? pause() : play(); $('prev').onclick = () => hop(-1); $('next').onclick = () => hop(1); $('prevCh').onclick = () => hopCh(-1); $('nextCh').onclick = () => hopCh(1);
 $('seek').oninput = e => e.target.style.setProperty('--p', e.target.value / 10 + '%');
 $('seek').onchange = e => { const goal = e.target.value / 1000 * total, last = (a, f) => { let k = 0; a.forEach((x, n) => { if (f(x)) k = n; }); return k; }, s = last(before, b => b <= goal); jump(s, last(sentences(s), x => x.c <= goal - before[s])); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(); saveStats(); return; } if (!book) return; render(); if (playing) { make(); animate(); if (audio.paused && clip) audio.play().catch(() => pause()); } });
+document.addEventListener('gesturestart', e => e.preventDefault()); // no pinch zoom on iPhone
+document.addEventListener('visibilitychange', () => { if (document.hidden) { savePos(); saveStats(); return; } if (!book) return; render(); if (playing) { make(); animate(); if (audio.paused && clip) audio.play().catch(() => pause()); if (clip) wake(); } });
 function mediaInfo() {
   if (!navigator.mediaSession || !book) return;
   navigator.mediaSession.metadata = new MediaMetadata({ title: sections[cur.s].title, artist: book.author || 'Quillhum', album: book.title, artwork: book.cover ? [{ src: book.cover, type: 'image/jpeg' }] : [{ src: new URL('icon-512.png', location).href, sizes: '512x512', type: 'image/png' }] });
@@ -421,7 +437,7 @@ function listened(s) {
 function streak() { let n = 0, d = (stats.days[dayKey()] || 0) >= 60 ? 0 : 1; while ((stats.days[dayKey(d)] || 0) >= 60) { n++; d++; } return n; }
 const totalTime = () => Object.values(stats.days).reduce((a, b) => a + b, 0);
 const BADGES = [['10m', 'First nibble', () => totalTime() >= 600], ['1h', 'One hour', () => totalTime() >= 3600], ['10h', 'Ten hours', () => totalTime() >= 36000], ['3', 'Three days running', () => streak() >= 3], ['7', 'Full week', () => streak() >= 7], ['30', 'Full month', () => streak() >= 30], ['1', 'First book', () => stats.finished >= 1], ['5', 'Five books', () => stats.finished >= 5], ['zz', 'Night reader', () => stats.night]];
-function badgesCheck() { for (const [, n, f] of BADGES) if (!stats.got.includes(n) && f()) { stats.got.push(n); saveStats(); if (!document.hidden) toast(`Badge earned: ${n}`); } }
+function badgesCheck() { for (const [, n, f] of BADGES) if (!stats.got.includes(n) && f()) { stats.got.push(n); saveStats(); giftDot(); if (!document.hidden) toast(`Stamp earned: ${n}. A gift is waiting in Progress`); } }
 function showProgress() {
   badgesCheck(); const box = $('progress'), today = (stats.days[dayKey()] || 0) / 60, p = Math.min(1, today / prefs.goal), n = streak(); box.replaceChildren();
   const ring = el('div', 'ring'); ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" stroke="var(--line)" stroke-width="12"/><circle cx="60" cy="60" r="50" stroke="var(--pink)" stroke-width="12" stroke-dasharray="${p * 314} 314" ${p ? '' : 'opacity="0"'} transform="rotate(-90 60 60)"/><g transform="translate(34 40)"><svg width="52" height="40" style="stroke:none" viewBox="0 0 52 40">${WORM.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></g></svg>`;
@@ -430,8 +446,35 @@ function showProgress() {
   vals.forEach(([b, v]) => { const c = el('div'), bar = el('i'), day = new Date(); day.setDate(day.getDate() - b); bar.style.height = v / max * 90 + 'px'; c.append(bar, b ? day.toLocaleDateString('en', { weekday: 'short' }) : 'Today'); c.title = `${Math.round(v)} min`; week.append(c); }); box.append(week);
   box.append(el('h3', '', 'Daily goal')); grid(box, [10, 20, 30, 60].map(x => [x + ' min', x]), x => x === prefs.goal, x => { prefs.goal = x; savePrefs(); showProgress(); });
   row(box, 'Total listening', fmtTime(totalTime()), false, () => {}); row(box, 'Books finished', String(stats.finished), false, () => {});
-  const h = el('h3', '', 'Badges'); h.style.marginTop = '24px'; const g = el('div', 'badges'); BADGES.forEach(([i, name]) => { const b = el('div', stats.got.includes(name) ? 'got' : ''); b.append(el('i', '', i), name); g.append(b); }); box.append(h, g);
+  const h = el('h3', '', 'Stamps and gifts'), left = toUnwrap().length; h.style.marginTop = '24px'; const g = el('div', 'badges'); BADGES.forEach(([i, name]) => { const got = stats.got.includes(name), wrapped = got && !opened(name), b = el('button', got ? 'got' : ''); b.append(el('i', '', i), name, el('small', wrapped ? 'new' : '', wrapped ? 'Open gift' : got ? 'See gift' : 'Locked')); if (wrapped) { const p = el('span', 'mini'); p.innerHTML = PARCEL; b.append(p); } b.onclick = () => showGift(name); g.append(b); });
+  box.append(h, el('p', 'dim', left ? `${left} gift${left > 1 ? 's' : ''} waiting for you to unwrap.` : 'Every stamp brings a surprise book.'), g); giftDot();
 }
+
+/* ---------- Gifts: each stamp brings a wrapped surprise book ---------- */
+const HOW = Object.fromEntries([['First nibble', 'Listen for 10 minutes'], ['One hour', 'Listen for 1 hour in total'], ['Ten hours', 'Listen for 10 hours in total'], ['Three days running', 'Listen 3 days in a row'], ['Full week', 'Listen 7 days in a row'], ['Full month', 'Listen 30 days in a row'], ['First book', 'Finish a book'], ['Five books', 'Finish 5 books'], ['Night reader', 'Listen after 11 at night']]);
+const PARCEL = '<svg viewBox="0 0 120 120" aria-hidden="true"><g class="box"><path d="M18 52h84v54H18z" fill="var(--kraft)"/><path d="M52 52h16v54H52z" fill="var(--pink)"/></g><g class="lid"><path d="M12 36h96v18H12z" fill="var(--kraft)"/><path d="M52 36h16v18H52z" fill="var(--pink)"/><path d="M60 36C48 10 26 14 32 28c3 7 16 8 28 8zM60 36c12-26 34-22 28-8-3 7-16 8-28 8z" fill="var(--pink)"/></g></svg>';
+const opened = n => Object.hasOwn(stats.gifts, n), toUnwrap = () => stats.got.filter(n => GIFTS[n] && !opened(n));
+function giftDot() { const b = document.querySelector('[data-tab=progress]'), n = toUnwrap().length; b.classList.toggle('ping', n > 0); if (n) b.setAttribute('aria-label', `Progress, ${n} gift${n > 1 ? 's' : ''} to open`); else b.removeAttribute('aria-label'); }
+function showGift(n) {
+  if (!stats.got.includes(n)) return sheet(n, b => { const g = el('div', 'gift locked'); g.innerHTML = PARCEL; g.append(el('p', '', HOW[n] + ' to earn this stamp.'), el('p', 'dim', 'A surprise book is wrapped up behind it.')); b.append(g); });
+  if (opened(n)) return giftBook(n);
+  sheet('A gift for you', b => {
+    const g = el('button', 'gift'); g.innerHTML = PARCEL; g.append(el('p', '', `You earned the stamp “${n}”.`), el('p', 'tap', 'Tap to unwrap')); b.append(g);
+    g.onclick = () => { g.onclick = null; g.classList.add('open'); stats.gifts[n] = 0; saveStats(); giftDot(); showProgress(); setTimeout(() => { if (g.isConnected) giftBook(n, true); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650); };
+  });
+}
+function giftBook(n, fresh) {
+  const list = GIFTS[n], x = list[stats.gifts[n] % list.length];
+  sheet('Your surprise', b => {
+    const c = el('div', 'giftCard'); c.append(el('small', '', x.kind), el('h2', '', x.title), el('p', 'dim', 'by ' + x.by), el('p', '', x.tease)); b.append(c);
+    b.append(el('p', 'giftNote', 'Good to know: ' + x.note));
+    const a = el('a', 'primary wide', 'Get it free'); a.href = x.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; b.append(a);
+    b.append(el('p', 'giftNote', `Opens ${x.from}. Choose EPUB${x.from === 'Obooko' ? '' : ' (the one marked compatible)'} and save it to Files, then tap Add a book in Quillhum. Free when checked on ${CHECKED}. If it ever asks you to pay, skip it and swap.`));
+    row(b, 'Swap for another book', 'Already read it, or not your thing?', false, () => { stats.gifts[n] = (stats.gifts[n] + 1) % list.length; saveStats(); giftBook(n); });
+    if (fresh) { const k = el('canvas', 'giftConfetti'); $('sheet').append(k); confetti(k); setTimeout(() => k.remove(), 4000); }
+  });
+}
+giftDot();
 
 /* ---------- Voices ---------- */
 let filter = 'All';
