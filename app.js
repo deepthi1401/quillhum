@@ -358,9 +358,9 @@ function reset() { hush(); run++; queue.forEach(c => URL.revokeObjectURL(c.url))
 function icon() { $('play').innerHTML = playing ? PAUSE : PLAY; $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play'); mini(); if (navigator.mediaSession) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; }
 function play() {
   if (!book || playing) return;
-  gaveUp = false; $('sample').pause(); playing = true; icon(); setStatus('');
+  gaveUp = false; $('sample').pause(); playing = true; icon(); setStatus(''); if (navigator.audioSession) navigator.audioSession.type = 'playback';
   if (phoneVoice()) { render(); sayNext(); ambient(); return; }
-  if (clip) { audio.playbackRate = prefs.speed; audio.play().catch(() => pause()); wake(); make(); } else if (canStart()) nextClip(); else { waiting = true; setStatus('Preparing the voice'); hold(); mediaInfo(); make(); }
+  if (clip) { if (document.hidden) reload(audio.currentTime); else { audio.playbackRate = prefs.speed; audio.play().catch(() => pause()); } wake(); make(); } else if (canStart()) nextClip(); else { waiting = true; setStatus('Preparing the voice'); hold(); mediaInfo(); make(); }
   ambient(); animate();
 }
 function pause() { playing = false; hush(); audio.pause(); $('ambient').pause(); if (waiting) { waiting = false; setStatus(''); } icon(); savePos(); saveStats(); moveWorm($('worm'), 0); }
@@ -382,10 +382,10 @@ function wake(tries = 2) {
   clearTimeout(wakeT); const t = audio.currentTime;
   wakeT = setTimeout(() => {
     if (!playing || !clip || audio.loop || waiting || audio.currentTime !== t) return; quiet = Date.now() + 1000;
-    if (tries === 2) audio.pause(); else { const mine = clip; audio.src = clip.url; audio.playbackRate = audio.defaultPlaybackRate = prefs.speed; audio.addEventListener('loadedmetadata', () => { if (clip === mine) audio.currentTime = t; }, { once: true }); }
-    audio.play().catch(() => {}); if (tries > 1) wake(tries - 1);
+    if (tries === 2) { audio.pause(); audio.play().catch(() => {}); } else reload(t); if (tries > 1) wake(tries - 1);
   }, 1500);
 }
+function reload(t) { const mine = clip; quiet = Date.now() + 1000; audio.src = clip.url; audio.playbackRate = audio.defaultPlaybackRate = prefs.speed; audio.addEventListener('loadedmetadata', () => { if (clip === mine) audio.currentTime = t; }, { once: true }); audio.play().catch(() => { if (playing && clip === mine) pause(); }); }
 audio.onpause = () => { if (Date.now() > quiet && playing && clip && !audio.loop && !audio.ended && audio.src === clip.url && audio.currentTime < (audio.duration || 1e9) - 0.3) pause(); };
 let lastTick = 0;
 audio.ontimeupdate = () => {
