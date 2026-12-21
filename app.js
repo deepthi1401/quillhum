@@ -551,7 +551,7 @@ function labels() {
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(r).getPropertyValue('--bg').trim();
   $('speedBtn').firstChild.textContent = prefs.speed + '×'; voiceLabel(); $('soundBtn').firstChild.textContent = SOUNDS.find(s => s[0] === prefs.sound)[1]; $('timerBtn').firstChild.textContent = sleepChapter ? 'Chapter' : sleepMin ? sleepMin + ' min' : 'Off';
 }
-document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')); for (const t of ['library', 'voices', 'progress']) $('tab-' + t).hidden = t !== b.dataset.tab; scrollTo(0, 0); ({ library: showLibrary, voices: () => { filter = 'All'; showVoices(); }, progress: showProgress })[b.dataset.tab](); }; });
+document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { if (b.dataset.tab === 'play') { import('./game/game.js').then(m => m.openGame()); return; } document.querySelectorAll('#tabs button').forEach(x => x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')); for (const t of ['library', 'voices', 'progress']) $('tab-' + t).hidden = t !== b.dataset.tab; scrollTo(0, 0); ({ library: showLibrary, voices: () => { filter = 'All'; showVoices(); }, progress: showProgress })[b.dataset.tab](); }; });
 
 for (const [k, d] of [['voice', VOICES[0].id], ['voiceW', 'p361'], ['voiceM', 'p360']]) if (!VOICES.some(v => v.id === prefs[k])) prefs[k] = d;
 labels(); icon(); showLibrary();
