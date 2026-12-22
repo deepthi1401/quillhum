@@ -8,15 +8,15 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const FONT = { mono: 'IBM Plex Mono', bowl: 'Bowlby One', hand: 'Gochi Hand', shrik: 'Shrikhand' };
 const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-family="${FONT[o.f || 'mono']}" font-size="${o.s || 13}"${o.w ? ` font-weight="${o.w}"` : ''} fill="${o.c || '#3b2a25'}"${o.a ? ` text-anchor="${o.a}"` : ''}${o.id ? ` id="${o.id}"` : ''}${o.x || ''}>${esc(s)}</text>`;
-const btn = (x, y, w, h, label, act, o = {}) => `<g data-act="${act}" transform="translate(${x} ${y})"${o.drop === false ? '' : ' filter="url(#drop)"'}${o.cls ? ` class="${o.cls}"` : ''}><rect width="${w}" height="${h}" rx="${o.r ?? h / 2}" fill="${o.fill || '#ff5c9e'}" ${st(o.sw || 1.8)}/>${o.gloss === false ? '' : `<rect x="3" y="3" width="${w - 6}" height="${h * .34}" rx="${h * .28}" fill="#fff" opacity=".3"/>`}${o.icon || ''}${T(o.tx ?? w / 2, h / 2 + (o.s || 15) * .36, label, { a: 'middle', s: o.s || 15, w: 600, c: o.c || '#3b2a25', f: o.f })}</g>`;
+const btn = (x, y, w, h, label, act, o = {}) => `<g data-act="${act}" transform="translate(${x} ${y})"${o.drop === false ? '' : ' filter="url(#drop)"'}><g${o.cls ? ` class="${o.cls}"` : ''}><rect width="${w}" height="${h}" rx="${o.r ?? h / 2}" fill="${o.fill || '#ff5c9e'}" ${st(o.sw || 1.8)}/>${o.gloss === false ? '' : `<rect x="3" y="3" width="${w - 6}" height="${h * .34}" rx="${h * .28}" fill="#fff" opacity=".3"/>`}${o.icon || ''}${T(o.tx ?? w / 2, h / 2 + (o.s || 15) * .36, label, { a: 'middle', s: o.s || 15, w: 600, c: o.c || '#3b2a25', f: o.f })}</g></g>`;
 const flameP = 'M0 8C-7 8-9 2-7-3C-6 0-4 1-3 0C-4-5-1-9 2-11C2-7 6-5 7-1C8 4 6 8 0 8Z';
 const flames = (n, x, y, k, fill) => Array.from({ length: n }, (_, j) => `<path transform="translate(${x - (n - 1) * 5 * k / .62 + j * 10 * k / .62} ${y}) scale(${k})" d="${flameP}" fill="${fill}" stroke="#3b2a25" stroke-width="1.4"/>`).join('');
 
 /* ---------------- game data ---------------- */
-const HARD = {
-  3: { name: 'Tricky', col: '#f2c14e', win: 1.6, T: [5, 7], burn: 1.7, cap: [2, 4], pat: 1.4, rushT: 45, rushX: 1.5, strict: .7, fail: [50, 4], stars: [85, 70, 50], boss: [35, 75], gold: 2, tip: .8, band: .12, drR: 13, dip: 2.2 },
-  4: { name: 'Hard', col: '#ff5c9e', win: 1.2, T: [6, 9], burn: 1.5, cap: [2, 5], pat: 1, rushT: 60, rushX: 2, strict: 1, fail: [60, 3], stars: [90, 75, 60], boss: [25, 85], gold: 1, tip: 1, band: .08, drR: 10, dip: 1.8 },
-  5: { name: 'Brutal', col: '#b52a45', win: .8, T: [6, 9.5], burn: 1.35, cap: [3, 6], pat: .7, rushT: 90, rushX: 2.5, strict: 1.35, fail: [70, 2], stars: [93, 80, 70], boss: [18, 90], gold: 0, tip: 1.5, band: .05, drR: 8, dip: 1.4 },
+const HARD = { // seconds unless noted. Calm enough to play while listening; 5/5 is the real challenge.
+  3: { name: 'Relaxed', win: 2.4, T: [5, 6], burn: 4, cap: [1, 1, 2], pat: 2.6, rush: false, walk: 0, strict: .6, fail: 40, stars: [80, 60, 40], boss: 60, gold: 2, tip: .8, band: .14, drR: 15, dip: 2.4 },
+  4: { name: 'Medium', win: 1.8, T: [5, 7], burn: 3, cap: [1, 2, 2], pat: 1.8, rush: false, walk: 0, strict: .85, fail: 50, stars: [88, 72, 55], boss: 70, gold: 1, tip: 1, band: .1, drR: 13, dip: 2.2 },
+  5: { name: 'Hard', win: 1.2, T: [6, 8], burn: 2, cap: [2, 2, 3], pat: 1.2, rush: true, walk: 3, strict: 1.1, fail: 60, stars: [92, 80, 65], boss: 80, gold: 0, tip: 1.4, band: .07, drR: 10, dip: 1.8 },
 };
 const STORY_NAME = { 3: 'The Fading', 4: 'The Blank', 5: 'Ink and Ash' };
 const CUST = {
@@ -48,9 +48,9 @@ const SHOP = [
 ];
 const SHOP_TABS = [['wall', 'Walls'], ['plant', 'Plants'], ['decor', 'Decor'], ['light', 'Lights'], ['plate', 'Plates'], ['hat', 'Quill'], ['kit', 'Kitchen']];
 const KEY = 'quillGame';
-const DEF = { coins: 150, ink: 0, owned: ['wall:rose', 'plant:roses', 'decor:candle', 'light:lamp', 'plate:porcelain', 'hat:bow'], placed: { wall: 'rose', plant: 'roses', decor: 'candle', light: 'lamp', plate: 'porcelain', hat: 'bow' }, hard: 4, days: {}, met: [], seen: {}, pick: 1 };
+const DEF = { coins: 150, ink: 0, owned: ['wall:rose', 'plant:roses', 'decor:candle', 'light:lamp', 'plate:porcelain', 'hat:bow'], placed: { wall: 'rose', plant: 'roses', decor: 'candle', light: 'lamp', plate: 'porcelain', hat: 'bow' }, hard: 3, days: {}, met: [], seen: {}, pick: 1 };
 let S;
-const load = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { } S = Object.assign(structuredClone(DEF), o); S.placed = Object.assign({}, DEF.placed, o.placed || {}); };
+const load = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { } S = Object.assign(structuredClone(DEF), o); S.placed = Object.assign({}, DEF.placed, o.placed || {}); if (!S.v2) { S.v2 = 1; S.hard = 3; delete S.seen.tut; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
 const owns = (slot, id) => S.owned.includes(slot + ':' + id);
 const dayRec = d => S.days['1-' + d];
@@ -95,7 +95,7 @@ export function openGame() {
   if (root) return; load();
   if (!document.querySelector('link[href$="game/game.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'game/game.css'; document.head.append(l); }
   root = document.createElement('div'); root.id = 'game'; root.setAttribute('role', 'application'); root.setAttribute('aria-label', 'The Dog-Eared Donut game');
-  root.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="gdefs"></defs></svg><svg class="stage" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid meet">${['bg', 'cust', 'front', 'st', 'hud', 'fx', 'ovl'].map(k => `<g id="L-${k}"></g>`).join('')}</svg>`;
+  root.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="gdefs"></defs></svg><svg class="stage" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid meet">${['bg', 'cust', 'front', 'st', 'hud', 'drag', 'fx', 'ovl'].map(k => `<g id="L-${k}"></g>`).join('')}</svg>`;
   document.body.append(root); svg = root.querySelector('svg.stage');
   svg.addEventListener('pointerdown', down); svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   root.addEventListener('gesturestart', e => e.preventDefault());
@@ -122,13 +122,14 @@ const money = (extra = 0) => chip(14, 92, `${coin(16, 15, 9)}${T(32, 20, (S.coin
 function refreshTop() { const s = topBar(); if (s !== lastTop) { lastTop = s; const g = svg.querySelector('#topbar'); if (g) { g.innerHTML = s; flushDefs(); } } }
 
 /* ---------------- input ---------------- */
-function down(e) { const p = pt(e), el = e.target.closest('[data-act],[data-hold]'); tapStart = { x: p.x, y: p.y, t: performance.now(), el };
-  if (el && el.dataset.hold) { e.preventDefault(); hold(el.dataset.hold, true, p); return; }
-  if (mode === 'play' && G && !G.paused) stationDown(p, e); }
-function move(e) { if (mode === 'play' && G && G.stroke) { const p = pt(e); stationMove(p); } }
+function down(e) { const p = pt(e), el = e.target.closest('[data-act],[data-drag]'); tapStart = { x: p.x, y: p.y, t: performance.now(), el };
+  if (mode !== 'play' || !G || G.paused || G.ended) return; G.idle = 0;
+  if (el && el.dataset.drag) { e.preventDefault(); try { svg.setPointerCapture(e.pointerId); } catch { } startDrag(el.dataset.drag, p); return; }
+  if (!el) { try { svg.setPointerCapture(e.pointerId); } catch { } stationDown(p); } }
+function move(e) { if (mode !== 'play' || !G) return; const p = pt(e); if (G.drag) dragMove(p); else if (G.stroke) stationMove(p); }
 function up(e) { const p = pt(e);
-  if (G && G.dip) hold('dip', false, p);
-  if (G && G.stroke) { G.stroke = null; drawPlate(); }
+  if (G && G.drag) { endDrag(p); tapStart = null; return; }
+  if (G && G.stroke) { G.stroke = null; afterChange(); }
   if (tapStart && tapStart.el && tapStart.el.dataset.act && Math.hypot(p.x - tapStart.x, p.y - tapStart.y) < 14 && performance.now() - tapStart.t < 700) act(tapStart.el.dataset.act, tapStart.el);
   tapStart = null; }
 function act(a, el) { const [k, v] = a.split(':');
@@ -137,13 +138,13 @@ function act(a, el) { const [k, v] = a.split(':');
     close: closeGame, map: () => { if (G && !G.ended) { G = null; } goMap(); },
     day: () => { S.pick = +v; save(); goMap(); }, hard: () => { S.hard = +v; save(); goMap(); },
     open: () => startDay(S.pick), shop: () => goShop(v || sub.tab || 'wall'), deco: () => goDecor(v || 'plant'), regulars: goRegulars,
-    buy: () => buyOrPlace(v, el), tab: () => { G.station = v; G.drawing = false; renderStation(); },
-    take: () => takeOrder(+v), sel: () => { G.sel = G.tickets.find(t => t.no === +v) || null; G.drawing = false; renderStation(); },
-    dough: addDough, fry: () => tapFry(+v), rack: () => toPlate(+v), trash: trashPlate, bag: () => { if (!plateOf()?.glaze) return say('Glaze it first'); G.drawing = !G.drawing; renderStation(); },
-    jar: () => { G.jar = v; renderStation(); }, undo: () => { const p = plateOf(); if (p && p.tops.length) { p.tops.pop(); drawPlate(); } }, clearDrz: () => { const p = plateOf(); if (p) { p.drz = []; drawPlate(); } },
-    serve: serveSel, gold: () => { G.useGold = !G.useGold; renderStation(); },
-    pause: () => { G.paused = true; pauseMenu(); }, resume: () => { G.paused = false; lastTs = 0; set('ovl', ''); }, restart: () => startDay(G.day, true),
-    next: () => { S.pick = Math.min(8, G.day + 1); G = null; goMap(); }, retry: () => startDay(G.day, true),
+    buy: () => buyOrPlace(v, el), tab: () => { G.station = v; G.idle = 0; renderStation(); },
+    sel: () => { G.sel = G.tickets.find(t => t.no === +v) || null; renderStation(); },
+    undo: () => { const p = plateOf(); if (p && p.tops.length) { p.tops.pop(); afterChange(); } }, redo: () => { const p = plateOf(); if (p) { p.drz = []; afterChange(); } },
+    gold: () => { G.useGold = !G.useGold; renderStation(); },
+    pause: () => { G.paused = true; pauseMenu(); }, resume: () => { G.paused = false; lastTs = 0; set('ovl', ''); }, restart: () => startDay(G.day, { story: 1 }),
+    next: () => { S.pick = Math.min(8, G.day + 1); G = null; goMap(); }, retry: () => startDay(G.day, { story: 1 }),
+    tut: () => startDay(0, { story: 1 }), day1: () => { G = null; startDay(1, { story: 1 }); },
     story: storyNext, slot: () => { sub.slot = v; drawDecor(); },
   }[k]; if (fn) fn(); }
 
@@ -170,11 +171,11 @@ function goMap() { mode = 'map'; set('cust', ''); set('front', ''); set('st', ''
     if (rec) s += [-16, 0, 16].map((a, k) => star(x + a, y + 36, 7.5, k < rec.stars)).join(''); });
   const q = LV[S.pick - 1]; if (S.pick < 8) s += quill(q[0] + 50, q[1] + 18, .3, 'happy');
   if (!dayRec(5)) s += T(214, 304, 'new customer on day 5!', { f: 'hand', s: 16, c: '#b81d5f', x: ' transform="rotate(-5 214 304)"' });
-  s += btn(20, 666, 350, 54, `Open the café · Day ${S.pick}`, 'open', { s: 17 });
+  s += btn(20, 666, 236, 54, `Open the café · Day ${S.pick}`, 'open', { s: 14.5 }) + btn(264, 666, 106, 54, 'How to play', 'tut', { s: 12.5, fill: '#fffaf2' });
   s += T(24, 752, 'HARDNESS', { s: 11, w: 600, c: '#6b5f52' });
-  [[3, 'Tricky'], [4, 'Hard'], [5, 'Brutal']].forEach(([n, name], k) => { const x = 98 + k * 92, sel = n === S.hard;
+  [[3, 'Relaxed'], [4, 'Medium'], [5, 'Hard']].forEach(([n, name], k) => { const x = 98 + k * 92, sel = n === S.hard;
     s += `<g transform="translate(${x} 734)" data-act="hard:${n}"${sel ? ' filter="url(#drop)"' : ''}><rect width="86" height="40" rx="20" fill="${sel ? RIB[n] : '#fffaf2'}" ${st(sel ? 1.8 : 1.3)}/>${sel ? '<rect x="3" y="3" width="80" height="13" rx="10" fill="#fff" opacity=".35"/>' : ''}${flames(n, 43, 14, .62, sel ? '#fffaf2' : '#e8a24a')}${T(43, 33, `${n}/5 ${name}`, { a: 'middle', s: 11, w: 600, c: sel && n === 5 ? '#fffaf2' : '#3b2a25' })}</g>`; });
-  s += T(195, 796, `Fail under ${H.fail[0]}% or ${H.fail[1]} walk-outs · tips ×${H.tip}`, { a: 'middle', s: 11, c: '#6b5f52' });
+  s += T(195, 796, `Pass with ${H.fail}% · ${H.walk ? H.walk + ' walk-outs end the day' : 'customers never walk out'}`, { a: 'middle', s: 11, c: '#6b5f52' });
   s += `<g id="topbar">${topBar()}</g>` + money();
   s += btn(178, 118, 64, 30, 'Shop', 'shop', { s: 12, fill: '#fffaf2', sw: 1.5 }) + btn(248, 118, 86, 30, 'Regulars', 'regulars', { s: 12, fill: '#fffaf2', sw: 1.5 });
   s += `<g data-act="close" transform="translate(342 118)" filter="url(#drop)"><circle cx="15" cy="15" r="15" fill="#3b2a25"/><path d="M10 10l10 10M20 10L10 20" stroke="#fffaf2" stroke-width="2.4" stroke-linecap="round"/></g>`;
@@ -218,69 +219,138 @@ function wrap(t, n) { const out = []; let l = ''; for (const w of t.split(' ')) 
 function storyNext() { if (storyQ.i < storyQ.pages.length - 1) { storyQ.i++; drawStory(); } else { const f = storyQ.then; storyQ = null; f(); } }
 
 /* ---------------- starting a day ---------------- */
-function startDay(d, again) {
-  const pre = [];
-  if (d === 1 && !S.seen.intro) pre.push('intro'); if (d === 5 && !S.seen.noctis) pre.push('noctis'); if (d === 8) pre.push('boss');
-  if (!again && pre.length) { const k = pre.shift(); S.seen[k] = 1; save(); return showStory(k, () => startDay(d, true)); }
-  const cfg = DAYS[d - 1], H = HARD[S.hard];
-  G = { day: d, cfg, H, t: 0, spawned: 0, nextSpawn: 1.5, cust: [], tickets: [], fry: Array.from({ length: S.owned.includes('kit:slot5') ? 5 : 4 }, () => ({ on: false })), rack: [], sel: null, station: 'order', scores: [], walk: 0, blank: 0, streak: 0, rush: null, rushDone: false,
-    golden: 0, goldenGot: 0, earned: 0, inkEarned: 0, paused: false, ended: false, lastCh: bookNow()?.ch, chk: 0, no: 0, jar: cfg.tops[0], drawing: false, useGold: false, story: 0,
-    cap: cfg.boss ? 1 : Math.round(H.cap[0] + (H.cap[1] - H.cap[0]) * (d - 1) / 6), win: H.win * (1 - (d - 1) * .03) };
-  mode = 'play'; lastTs = 0; set('ovl', ''); set('fx', ''); renderStation(); }
-
+const TUT = { n: 1, gap: 1, glazes: ['rose', 'choc'], drz: 0, tops: ['sprinkles'], count: 0, sides: 0, cast: ['sunny'] };
+const GNAME = { rose: 'pink', choc: 'chocolate', red: 'red', gold: 'gold', matcha: 'green' };
+const SIDE_WORD = { all: 'all around', left: 'on the left side', right: 'on the right side', top: 'on the top', bottom: 'on the bottom' };
+function startDay(d, skip = {}) {
+  if (d === 1 && !S.seen.intro && !skip.story) { S.seen.intro = 1; save(); return showStory('intro', () => startDay(1, { story: 1 })); }
+  if (d === 1 && !S.seen.tut) return startDay(0, { story: 1 });
+  if (d === 5 && !S.seen.noctis && !skip.story) { S.seen.noctis = 1; save(); return showStory('noctis', () => startDay(5, { story: 1 })); }
+  if (d === 8 && !skip.story) return showStory('boss', () => startDay(8, { story: 1 }));
+  const tut = d === 0, cfg = tut ? TUT : DAYS[d - 1], H = HARD[S.hard];
+  G = { day: d, tut, cfg, H, t: 0, spawned: 0, nextSpawn: tut ? .3 : 1.2, cust: [], tickets: [], fry: Array.from({ length: S.owned.includes('kit:slot5') ? 5 : 4 }, () => ({ on: false })), rack: [], sel: null, station: 'order', scores: [], walk: 0, blank: 0, streak: 0, rush: null, rushDone: false,
+    golden: 0, goldenGot: 0, earned: 0, paused: false, ended: false, lastCh: bookNow()?.ch, chk: 0, no: 0, useGold: false, idle: 0, drag: null, stroke: null, dip: null, hintKey: '', hintT: 0,
+    cap: tut || cfg.boss ? 1 : H.cap[d <= 3 ? 0 : d <= 6 ? 1 : 2], win: tut ? 2.6 : H.win * (1 - (d - 1) * .03) };
+  mode = 'play'; lastTs = 0; set('ovl', ''); set('fx', ''); set('drag', ''); renderStation(); }
 function spawn() { const c = G.cfg, present = G.cust.filter(x => x.state !== 'gone').map(x => x.who);
-  let who = c.newcomer && G.spawned === 0 ? c.newcomer : pick(c.cast.filter(x => !present.includes(x)).length ? c.cast.filter(x => !present.includes(x)) : c.cast);
-  const base = c.boss ? G.H.boss[0] : CUST[who].pat * G.H.pat * (who === 'noctis' && S.placed.wall === 'velvet' ? 1.1 : 1);
-  G.cust.push({ id: ++G.no, who, pat: base, left: base, state: 'order', anim: 'walkin', born: G.t, say: G.t + rnd(6, 14) });
-  if (!S.met.includes(who)) { S.met.push(who); save(); }
-  G.spawned++; drawCust(); }
-function makeOrder(who) { const c = G.cfg, fav = CUST[who].fav;
-  const glaze = c.glazes.includes(fav) && Math.random() < .4 ? fav : pick(c.glazes);
-  const drizzle = Math.random() < c.drz ? pick(G.day < 4 ? ['wave', 'zig'] : ['wave', 'zig', 'ring']) : null;
-  const kind = pick(c.tops), n = c.count ? Math.floor(rnd(3, c.boss ? 7 : 6.99)) : 3, side = Math.random() < c.sides ? pick(['left', 'right', 'top', 'bottom']) : 'all';
+  const free = c.cast.filter(x => !present.includes(x)), who = c.newcomer && G.spawned === 0 ? c.newcomer : pick(free.length ? free : c.cast);
+  const base = (CUST[who].pat * (c.boss ? .6 : 1)) * G.H.pat * (who === 'noctis' && S.placed.wall === 'velvet' ? 1.1 : 1);
+  G.cust.push({ id: ++G.no, who, pat: base, left: base, state: 'arrive', anim: 'walkin', born: G.t, say: G.t + rnd(8, 16) });
+  if (!S.met.includes(who)) { S.met.push(who); save(); } G.spawned++; drawCust(); }
+function makeOrder(who) { if (G.tut) return structuredClone({ glaze: 'rose', drizzle: null, top: { kind: 'sprinkles', n: 3, side: 'all' } }); const c = G.cfg, fav = CUST[who].fav;
+  const glaze = c.glazes.includes(fav) && Math.random() < .4 ? fav : pick(c.glazes), drizzle = Math.random() < c.drz ? pick(G.day < 4 ? ['wave', 'zig'] : ['wave', 'zig', 'ring']) : null;
+  const kind = pick(c.tops), n = c.count ? Math.floor(rnd(3, c.boss ? 6.99 : 5.99)) : 3, side = Math.random() < c.sides ? pick(['left', 'right', 'top', 'bottom']) : 'all';
   return { glaze, drizzle, top: { kind, n, side } }; }
-function takeOrder(id) { const c = G.cust.find(x => x.id === id); if (!c || c.state !== 'order') return;
-  c.state = 'wait'; c.think = G.t + 2.6; const tk = { no: id, cid: id, who: c.who, want: makeOrder(c.who), plate: null }; c.ticket = tk; G.tickets.push(tk); if (!G.sel) G.sel = tk;
-  if (G.cfg.boss) c.left = c.pat; drawCust(); hud(); }
+function placeOrder(c) { c.state = 'wait'; c.think = G.t + 3.5; const tk = { no: c.id, cid: c.id, who: c.who, want: makeOrder(c.who), plate: null }; c.ticket = tk; G.tickets.push(tk); if (!G.sel) G.sel = tk;
+  const r = G.rack.shift(); if (r) plateDonut(r); afterChange(); }
+
+/* ---------------- what to do next ---------------- */
+const stepOf = tk => { if (!tk) return null; const p = tk.plate, w = tk.want; if (!p) return 'fry'; if (!p.glaze) return 'glaze'; if (w.drizzle && !p.drz.some(s => s.length > 8)) return 'drizzle'; if (p.tops.filter(t => t.kind === w.top.kind).length < w.top.n) return 'top'; return 'serve'; };
+const STATION_OF = { fry: 'fry', glaze: 'glaze', drizzle: 'glaze', top: 'top', serve: 'serve' }, LABEL = { fry: 'Fry', glaze: 'Glaze', top: 'Top', serve: 'Serve' };
+const needDough = () => Math.max(0, G.tickets.filter(t => !t.plate).length + G.cust.filter(c => c.state === 'arrive').length - G.fry.filter(f => f.on).length - G.rack.length);
+const goldNow = f => f.on && !f.burnt && Math.abs(f.t - f.T[f.side]) <= G.win / 2;
+const BOARD = [258, 614, 112, 108], inBoard = p => p.x > BOARD[0] - 14 && p.x < BOARD[0] + BOARD[2] + 14 && p.y > BOARD[1] - 20 && p.y < BOARD[1] + BOARD[3] + 10;
+function hint() { const tk = G.sel, step = stepOf(tk), st = G.station, name = tk ? CUST[tk.who].name : '';
+  if (st === 'fry') { const on = G.fry.map((f, i) => [f, i]).filter(([f]) => f.on), n = needDough();
+    const burnt = on.find(([f]) => f.burnt), flipNow = on.find(([f]) => f.side === 0 && goldNow(f)), liftNow = on.find(([f]) => f.side === 1 && goldNow(f));
+    const at = i => FRY_XY(i), empty = G.fry.findIndex(f => !f.on), dz = [64, 680];
+    if (burnt) return { text: 'Burnt! Drag it onto the tray anyway, or keep frying the others.', g: [...at(burnt[1]), BOARD[0] + 56, BOARD[1] + 60] };
+    if (liftNow) return { text: 'Golden! Drag the donut onto the tray.', g: [...at(liftNow[1]), BOARD[0] + 56, BOARD[1] + 60] };
+    if (flipNow) return { text: 'Swipe UP on the donut to flip it.', g: [at(flipNow[1])[0], at(flipNow[1])[1] + 20, at(flipNow[1])[0], at(flipNow[1])[1] - 50] };
+    if (n > 0 && empty >= 0) return { text: `Drag dough into the oil (${n} needed).`, g: [...dz, ...at(empty)] };
+    if (on.length) return { text: 'Wait: flip when the marker reaches the gold zone.' };
+    if (step && step !== 'fry') return { text: 'Donut ready on the plate.', go: STATION_OF[step] };
+    return { text: G.tickets.length ? 'Drag dough into the oil.' : 'Waiting for the next customer…' }; }
+  if (!tk) return { text: G.cust.some(c => c.state === 'arrive') ? 'A customer is ordering…' : 'Waiting for a customer…', go: G.cust.length ? 'fry' : null };
+  if (st === 'order') { const w = tk.want, d = [GNAME[w.glaze] + ' glaze']; if (w.drizzle) d.push(w.drizzle + ' drizzle'); d.push(`${w.top.n} ${w.top.kind}${w.top.side === 'all' ? '' : ' ' + SIDE_WORD[w.top.side]}`);
+    return { text: step === 'fry' ? `${name} wants ${d.join(', ')}. Let’s make it!` : `${name}’s donut: next is ${LABEL[STATION_OF[step]]}.`, go: STATION_OF[step] }; }
+  const need = STATION_OF[step];
+  if (st !== need) return { text: step === 'fry' ? 'This order needs a fried donut first.' : `Next: ${LABEL[need]}`, go: need };
+  const w = tk.want;
+  if (step === 'glaze') { const i = G.cfg.glazes.indexOf(w.glaze); return { text: `Drag the donut into the ${GNAME[w.glaze]} bowl. Hold it there, and let go at the line.`, g: [PX, PY, 50 + i * 72, 620] }; }
+  if (step === 'drizzle') { const g = GUIDE[w.drizzle](); return { text: 'Trace the dotted line on the donut with your finger.', g: [PX + g[0][0], PY + g[0][1], PX + g[g.length - 1][0], PY + g[g.length - 1][1]] }; }
+  if (step === 'top') { const have = tk.plate.tops.filter(t => t.kind === w.top.kind).length, i = G.cfg.tops.indexOf(w.top.kind), [x, y] = sidePts(w.top.side, w.top.n, 80)[have] || [0, -60];
+    return { text: `Drag ${w.top.n - have} more ${w.top.kind} onto the donut, ${SIDE_WORD[w.top.side]}.`, g: [60 + i * 80, 664, PX + x, PY + y] }; }
+  return { text: `All done! Drag the plate up to ${name}.`, g: [195, 600, SERVE[0], SERVE[1]] }; }
+function hintBar(y) { const h = hint(); G.hintNow = h; const go = h.go && h.go !== G.station, w = go ? 250 : 362, lines = wrap(h.text, go ? 27 : 40);
+  let s = `<g transform="translate(14 ${y})" filter="url(#drop)"><rect width="362" height="${lines.length * 19 + 18}" rx="16" fill="#fffaf2" ${st(1.6)}/></g>`;
+  s += `<g transform="translate(14 ${y})">${G.tut ? `<rect x="-2" y="-2" width="366" height="${lines.length * 19 + 22}" rx="18" fill="none" stroke="#ff5c9e" stroke-width="3"/>` : ''}${lines.map((l, k) => T(14, 24 + k * 19, l, { f: 'hand', s: 17 })).join('')}</g>`;
+  if (go) s += btn(14 + w + 4, y + 4, 106, lines.length * 19 + 10, `${LABEL[h.go]} →`, 'tab:' + h.go, { s: 14, cls: 'pulse' });
+  if (go) h.tap = [14 + w + 4 + 60, y + 4 + (lines.length * 19 + 10) / 2 + 4];
+  return s; }
+const handIcon = `<g transform="scale(1.25)"><path d="M0 0C-4 0-6 3-6 7V22C-9 19-14 19-15 23C-15 26-10 32-6 37C-2 42 4 44 10 44C18 44 22 38 22 30V20C22 16 18 15 16 18C16 14 12 13 10 16C10 12 6 11 4 14V7C4 3 3 0 0 0Z" fill="#fffaf2" stroke="#3b2a25" stroke-width="2.2" stroke-linejoin="round"/><path d="M4 14V24M10 16V25M16 18V26" stroke="#3b2a25" stroke-width="1.4" stroke-linecap="round" opacity=".5"/></g>`;
+function ghost() { const h = G.hintNow, el = svg.querySelector('#ghost'); if (!el) return; const show = h && !G.drag && !G.stroke && (G.tut || G.idle > 3.5) && (h.g || h.tap);
+  const key = show ? (h.g || h.tap).join(',') : ''; if (key === el.dataset.k) return; el.dataset.k = key;
+  if (!show) { el.innerHTML = ''; return; }
+  if (!h.g) { const [x, y] = h.tap; el.innerHTML = `<g><g>${handIcon}</g><animateTransform attributeName="transform" type="translate" values="${x} ${y + 14};${x} ${y + 4};${x} ${y + 14}" dur="1s" repeatCount="indefinite"/></g>`; return; }
+  const [x0, y0, x1, y1] = h.g, mx = (x0 + x1) / 2 + (y1 - y0) * .12, my = (y0 + y1) / 2 - (x1 - x0) * .12, ang = Math.atan2(y1 - my, x1 - mx);
+  const arrow = `<path d="M${x0} ${y0}Q${mx} ${my} ${x1} ${y1}" fill="none" stroke="#fffaf2" stroke-width="7" stroke-linecap="round" opacity=".8"/><path d="M${x0} ${y0}Q${mx} ${my} ${x1} ${y1}" fill="none" stroke="#ff5c9e" stroke-width="3.4" stroke-dasharray="2 9" stroke-linecap="round"/><path transform="translate(${x1} ${y1}) rotate(${ang * 180 / Math.PI})" d="M2 0L-13-8L-10 0L-13 8Z" fill="#ff5c9e" stroke="#fffaf2" stroke-width="1.6"/>`;
+  el.innerHTML = `${arrow}<g><g>${handIcon}</g><animateTransform attributeName="transform" type="translate" values="${x0} ${y0};${x0} ${y0};${x1} ${y1};${x1} ${y1}" keyTimes="0;.18;.8;1" dur="1.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="1.9s" repeatCount="indefinite"/></g>`; }
 
 /* ---------------- frying ---------------- */
-function addDough() { const i = G.fry.findIndex(f => !f.on); if (i < 0) return say('The fryer is full');
-  if (G.rack.length + G.fry.filter(f => f.on).length >= 6) return say('The rack is full: glaze some first');
-  const [a, b] = G.H.T; G.fry[i] = { on: true, side: 0, t: 0, T: [rnd(a, b), rnd(a, b)], sc: [0, 0], err: [0, 0], burnt: false, vis: -1 }; renderStation(); }
-function sideScore(t, T) { const d = Math.abs(t - T), h = G.win / 2; return d <= h ? 100 : Math.max(0, Math.round(100 - (d - h) / (1.4 / G.H.strict) * 100)); }
-function tapFry(i) { const f = G.fry[i]; if (!f.on) return addDough();
-  f.sc[f.side] = f.burnt ? 0 : sideScore(f.t, f.T[f.side]); f.err[f.side] = f.t - f.T[f.side];
-  if (f.side === 0 && !f.burnt) { f.side = 1; f.t = 0; floatTxt(FRY_XY(i)[0], FRY_XY(i)[1] - 50, f.sc[0] >= 90 ? 'Perfect!' : f.sc[0] >= 60 ? 'Good' : f.err[0] < 0 ? 'Too early' : 'Too late', f.sc[0] >= 90 ? '#3c7a55' : '#b52a45'); renderStation(); return; }
-  const fry = Math.round((f.sc[0] + f.sc[1]) / 2), over = f.burnt || Math.max(f.err[0], f.err[1]) > G.win / 2 + .6, under = Math.min(f.err[0], f.err[1]) < -(G.win / 2 + .6);
-  G.rack.push({ fry, vis: over ? 3 : under ? 1 : 2 }); G.fry[i] = { on: false };
-  floatTxt(FRY_XY(i)[0], FRY_XY(i)[1] - 50, f.burnt ? 'Burnt!' : 'Fry ' + fry + '%', fry >= 85 ? '#3c7a55' : '#b52a45'); renderStation(); }
-const FRY_XY = i => { const n = G.fry.length; if (n === 5) return [[105, 380], [195, 380], [285, 380], [150, 496], [240, 496]][i]; return [[121, 382], [269, 382], [121, 498], [269, 498]][i]; };
+function fryStart(i) { const [a, b] = G.tut ? [4, 4] : G.H.T; G.fry[i] = { on: true, side: 0, t: 0, T: [rnd(a, b), rnd(a, b)], sc: [0, 0], err: [0, 0], burnt: false, vis: -1 }; }
+function sideScore(t, T) { const d = Math.abs(t - T), h = G.win / 2; return d <= h ? 100 : Math.max(0, Math.round(100 - (d - h) / (1.6 / G.H.strict) * 100)); }
+const burnAt = f => f.T[f.side] + (G.tut ? 8 : G.H.burn);
+function flip(i) { const f = G.fry[i]; f.sc[0] = sideScore(f.t, f.T[0]); f.err[0] = f.t - f.T[0]; f.side = 1; f.t = 0;
+  const [x, y] = FRY_XY(i); floatTxt(x, y - 56, f.sc[0] >= 90 ? 'Perfect flip!' : f.err[0] < 0 ? 'A bit early' : 'A bit late', f.sc[0] >= 90 ? '#3c7a55' : '#b52a45'); }
+function lift(i) { const f = G.fry[i]; if (f.side === 0) { f.sc[0] = f.burnt ? 0 : sideScore(f.t, f.T[0]); f.sc[1] = 0; f.err = [f.t - f.T[0], -9]; } else { f.sc[1] = f.burnt ? 0 : sideScore(f.t, f.T[1]); f.err[1] = f.t - f.T[1]; }
+  const fry = Math.round((f.sc[0] + f.sc[1]) / 2), over = f.burnt || Math.max(...f.err) > G.win / 2 + .6, under = Math.min(...f.err) < -(G.win / 2 + .6);
+  G.fry[i] = { on: false }; const d = { fry, vis: over ? 3 : under ? 1 : 2 }, [x, y] = FRY_XY(i);
+  floatTxt(x, y - 56, f.burnt ? 'Burnt…' : fry >= 90 ? 'Golden!' : fry >= 60 ? 'Okay' : 'Not great', fry >= 85 ? '#3c7a55' : '#b52a45');
+  if (!plateDonut(d)) G.rack.push(d); }
+function plateDonut(d) { const tk = G.sel && !G.sel.plate ? G.sel : G.tickets.find(t => !t.plate); if (!tk) return false; tk.plate = { fry: d.fry, vis: d.vis, glaze: null, drz: [], tops: [] }; return true; }
+const FRY_XY = i => G.fry.length === 5 ? [[105, 380], [195, 380], [285, 380], [150, 500], [240, 500]][i] : [[121, 380], [269, 380], [121, 500], [269, 500]][i];
+const slotAt = p => { let best = -1, bd = 60; G.fry.forEach((_, i) => { const [x, y] = FRY_XY(i), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = i; } }); return best; };
 
 /* ---------------- plate: glaze, drizzle, toppings ---------------- */
-const PX = 195, PY = 444, PR = 82;
+const PX = 195, PY = 444, PR = 82, SERVE = [195, 400];
 const plateOf = () => G.sel && G.sel.plate;
-function toPlate(i) { if (!G.sel) return say('Pick a ticket first'); if (G.sel.plate) return say('This order already has a donut'); const d = G.rack.splice(i, 1)[0]; G.sel.plate = { fry: d.fry, vis: d.vis, glaze: null, drz: [], tops: [] }; renderStation(); }
-function trashPlate() { if (!plateOf()) return; G.sel.plate = null; say('Donut thrown away'); renderStation(); }
-function hold(k, on, p) { if (k.startsWith('dip')) {
-  if (on) { const pl = plateOf(); if (!pl) return say(G.sel ? 'Put a donut on the plate first' : 'Pick a ticket first'); if (pl.glaze) return say('Already glazed'); G.dip = { kind: k.split(':')[1], t0: performance.now() }; renderStation(); }
-  else if (G.dip) { const f = (performance.now() - G.dip.t0) / 1000 / G.H.dip; plateOf().glaze = { kind: G.dip.kind, f }; const sc = dipScore(f); floatTxt(PX, PY - 110, sc >= 90 ? 'Perfect dip!' : sc >= 60 ? 'Good dip' : f < .72 ? 'Too thin' : 'Too thick', sc >= 90 ? '#3c7a55' : '#b52a45'); G.dip = null; renderStation(); } } }
+const bowlAt = p => { let k = null; G.cfg.glazes.forEach((g, i) => { if (Math.hypot(p.x - (50 + i * 72), p.y - 616) < 40) k = g; }); return k; };
+function finishDip() { const pl = plateOf(); if (!G.dip || !pl) { G.dip = null; return; } const f = (performance.now() - G.dip.t0) / 1000 / G.H.dip; pl.glaze = { kind: G.dip.kind, f };
+  const sc = pl.glaze.kind !== G.sel.want.glaze ? -1 : dipScore(f); floatTxt(PX, PY - 110, sc < 0 ? 'Wrong colour!' : sc >= 90 ? 'Perfect dip!' : f < .72 ? 'A bit thin' : 'A bit thick', sc >= 90 ? '#3c7a55' : '#b52a45'); G.dip = null; }
 const dipScore = f => { const d = Math.abs(f - .72), w = G.H.band; return d <= w ? 100 : Math.max(0, Math.round(100 - (d - w) * 350 * G.H.strict)); };
-function stationDown(p) { const pl = plateOf(); if (!pl) return; const x = p.x - PX, y = p.y - PY, r = Math.hypot(x, y);
-  if (G.station === 'glaze' && G.drawing && r < PR + 20) { G.stroke = [[x, y]]; pl.drz.push(G.stroke); drawPlate(); }
-  else if (G.station === 'top' && r > PR * .38 && r < PR + 4) { if (pl.tops.length >= 14) return say('That’s plenty'); pl.tops.push({ kind: G.jar, x, y, r: Math.floor(rnd(0, 360)) }); drawPlate(); } }
+function stationDown(p) { const pl = plateOf(); if (!pl || G.station !== 'glaze' || stepOf(G.sel) !== 'drizzle' && !(pl.glaze && G.sel.want.drizzle)) return; const x = p.x - PX, y = p.y - PY;
+  if (Math.hypot(x, y) < PR + 24) { G.stroke = [[x, y]]; pl.drz.push(G.stroke); drawPlate(); } }
 function stationMove(p) { const s = G.stroke, x = p.x - PX, y = p.y - PY, l = s[s.length - 1]; if (Math.hypot(x - l[0], y - l[1]) > 3) { s.push([x, y]); drawPlate(); } }
-function plateSVG(pl, scale = 1) { if (!pl) return '';
+function plateSVG(pl) { if (!pl) return '';
   let s = A.donut(0, 0, PR, { fry: pl.vis, glaze: pl.glaze ? pl.glaze.kind : null });
   if (pl.glaze && pl.glaze.f < .55) s = A.donut(0, 0, PR, { fry: pl.vis }) + `<g opacity=".5">${A.donut(0, 0, PR, { fry: pl.vis, glaze: pl.glaze.kind })}</g>`;
   if (pl.glaze && pl.glaze.f > .95) s += [[-50, 60], [10, 78], [60, 52]].map(([x, y]) => `<path d="M${x - 7} ${y - 6}C${x - 7} ${y + 10} ${x + 7} ${y + 10} ${x + 7} ${y - 6}Z" fill="${A.glazeG[pl.glaze.kind]}" stroke="#3b2a25" stroke-width="1"/>`).join('');
   for (const d of pl.drz) if (d.length > 1) s += `<path d="${pathOf(d)}" fill="none" stroke="#3b2a25" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/><path d="${pathOf(d)}" fill="none" stroke="#fff6e0" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>`;
   for (const t of pl.tops) s += PIECE[t.kind](t.x, t.y, t.r);
-  return `<g transform="scale(${scale})">${s}</g>`; }
-function drawPlate() { const g = svg.querySelector('#plate'); if (!g) return; const pl = plateOf(), w = G.sel?.want;
-  let s = plateSVG(pl);
-  if (pl && G.station === 'glaze' && w && w.drizzle && pl.glaze) s += `<path d="${pathOf(GUIDE[w.drizzle]())}" fill="none" stroke="#3b2a25" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity="${G.drawing ? .7 : .35}"/>`;
-  if (!pl) s += T(0, 6, G.sel ? (G.station === 'glaze' ? 'tap a fried donut' : 'glaze a donut first') : 'pick a ticket above', { a: 'middle', f: 'hand', s: 18, c: '#8a7a6d' });
+  return s; }
+function drawPlate() { const g = svg.querySelector('#plate'); if (!g) return; const pl = plateOf(), w = G.sel?.want, step = stepOf(G.sel);
+  let s = G.drag && G.drag.k === 'donut' ? '' : plateSVG(pl);
+  if (pl && step === 'drizzle' && w.drizzle) s += `<path d="${pathOf(GUIDE[w.drizzle]())}" fill="none" stroke="#3b2a25" stroke-width="2.4" stroke-dasharray="2 7" stroke-linecap="round" opacity=".75"/>`;
+  if (pl && step === 'top' && G.station === 'top') { const have = pl.tops.filter(t => t.kind === w.top.kind).length; sidePts(w.top.side, w.top.n, 80).forEach(([x, y], k) => { if (k >= have) s += `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="#ff5c9e" stroke-width="2" stroke-dasharray="3 3"/>`; }); }
+  if (!pl) s += T(0, 6, G.sel ? 'fry a donut first' : 'no order yet', { a: 'middle', f: 'hand', s: 18, c: '#8a7a6d' });
+  else if (G.station === 'glaze' && !pl.glaze) s += `<circle r="${PR + 10}" fill="#fff" opacity="0"/>`;
   g.innerHTML = s; flushDefs(); }
+
+/* ---------------- dragging ---------------- */
+function startDrag(spec, p) { const [k, v] = spec.split(':');
+  if (k === 'donut' && (!plateOf() || plateOf().glaze)) return;
+  if (k === 'plate' && (!plateOf() || stepOf(G.sel) !== 'serve')) { if (plateOf()) say('Not finished yet: ' + LABEL[STATION_OF[stepOf(G.sel)]]); return; }
+  if (k === 'dough' && G.fry.every(f => f.on)) return say('The oil is full');
+  G.drag = { k, v, x0: p.x, y0: p.y, x: p.x, y: p.y, over: null }; if (k === 'donut') drawPlate(); if (k === 'fried') { const e = svg.querySelector('#fd' + v); if (e) e.setAttribute('opacity', .25); } drawDrag(); ghost(); }
+function dragMove(p) { const d = G.drag; d.x = p.x; d.y = p.y;
+  if (d.k === 'donut') { const b = bowlAt(p); if (b !== d.over) { if (d.over && G.dip) { finishDip(); G.drag = null; set('drag', ''); afterChange(); return; } d.over = b; if (b) G.dip = { kind: b, t0: performance.now() }; } }
+  drawDrag(); }
+function endDrag(p) { const d = G.drag; G.drag = null; set('drag', ''); const moved = Math.hypot(p.x - d.x0, p.y - d.y0);
+  if (d.k === 'dough') { const i = slotAt(p); if (i >= 0 && !G.fry[i].on) fryStart(i); else if (moved > 10) say('Drop it into the oil'); }
+  else if (d.k === 'fried') { const i = +d.v, f = G.fry[i]; if (f.on) { if (inBoard(p)) lift(i); else if (p.y - d.y0 < -25) { if (f.side === 0) flip(i); else say('Already flipped: drag it onto the tray'); } else if (moved < 10) say(f.side === 0 ? 'Swipe UP to flip' : 'Drag it onto the tray'); } }
+  else if (d.k === 'donut') { if (G.dip) finishDip(); else if (moved > 20) say('Drop it into a glaze bowl'); }
+  else if (d.k === 'top') { const pl = plateOf(); if (pl) { const x = p.x - PX, y = p.y - PY, r = Math.hypot(x, y); if (r > PR * .3 && r < PR + 12) pl.tops.push({ kind: d.v, x, y, r: Math.floor(rnd(0, 360)) }); else if (moved > 10) say('Drop it on the donut'); } }
+  else if (d.k === 'plate') { if (Math.hypot(p.x - SERVE[0], p.y - SERVE[1]) < 110) return serveSel(); say('Drag it up to the customer'); }
+  afterChange(); }
+function drawDrag() { const d = G.drag; if (!d) return; let s = '';
+  if (d.k === 'dough') s = A.donut(0, 0, 30, { fry: 0 });
+  else if (d.k === 'fried') { s = A.donut(0, 0, 40, { fry: Math.max(1, G.fry[+d.v].vis) }); }
+  else if (d.k === 'top') s = `<g transform="scale(1.6)">${PIECE[d.v](0, 0, 20)}</g>`;
+  else if (d.k === 'plate') s = `<g transform="scale(.5)">${A.plate(S.placed.plate)}${plateSVG(plateOf())}</g>`;
+  else if (d.k === 'donut') { const pl = plateOf(); s = d.over ? `<g transform="translate(${50 + G.cfg.glazes.indexOf(d.over) * 72 - d.x} ${600 - d.y})">${A.donut(0, 0, 34, { fry: pl.vis, glaze: d.over })}</g>` : A.donut(0, 0, 46, { fry: pl.vis }); }
+  set('drag', `<g transform="translate(${d.x} ${d.y - (d.k === 'top' ? 26 : 0)})" opacity=".95">${s}</g>`); }
+function afterChange() { if (!G || mode !== 'play') return; if (G.station === 'order') { set('st', hintBar(160)); drawCust(); hud(); } else renderStation(); }
 
 /* ---------------- grading and serving ---------------- */
 function drizzleScore(strokes, kind) { const g = GUIDE[kind](), pts = strokes.flat(); if (pts.length < 5) return 0; const R = G.H.drR;
@@ -293,142 +363,144 @@ function topScore(tops, w) { const ok = tops.filter(t => t.kind === w.kind), wro
   else { const [a0, a1] = SIDE_ANG[w.side]; side = ok.length ? ok.filter(t => { let a = Math.atan2(t.y, t.x) * 180 / Math.PI; if (a < a0 - 1) a += 360; return a >= a0 - 15 && a <= a1 + 15; }).length / ok.length : 0; }
   return Math.round(100 * count * side); }
 function grade(tk, c) { const p = tk.plate, w = tk.want;
-  const parts = { wait: Math.round(clamp(c.left / c.pat * 150, 0, 100)), fry: p.fry, glaze: 0, top: topScore(p.tops, w.top) };
+  const parts = { wait: G.tut ? 100 : Math.round(clamp(c.left / c.pat * 160, 0, 100)), fry: p.fry, glaze: 0, top: topScore(p.tops, w.top) };
   const dip = !p.glaze || p.glaze.kind !== w.glaze ? 0 : dipScore(p.glaze.f);
   parts.glaze = Math.round(w.drizzle ? dip * .6 + drizzleScore(p.drz, w.drizzle) * .4 : dip * (p.drz.length ? .85 : 1));
   if (G.useGold && G.golden > 0) { const k = Object.keys(parts).reduce((a, b) => parts[a] <= parts[b] ? a : b); parts[k] = Math.min(100, parts[k] + 20); G.golden--; G.useGold = false; }
   return { parts, total: Math.round(parts.wait * .2 + parts.fry * .3 + parts.glaze * .25 + parts.top * .25) }; }
-function serveSel() { const tk = G.sel; if (!tk || !tk.plate) return say('Nothing on the plate'); if (!tk.plate.glaze) return say('It still needs glaze');
-  const c = G.cust.find(x => x.id === tk.cid), g = grade(tk, c), b = bookNow();
-  let tip = (5 + (g.total / 100) ** 2 * 40) * G.H.tip; if (G.streak >= 5) tip *= 1.25; const story = b && b.playing; if (story) tip *= 1.15; tip = Math.round(tip);
+function serveSel() { const tk = G.sel, c = G.cust.find(x => x.id === tk.cid), g = grade(tk, c), b = bookNow(); G.last = g;
+  let tip = (5 + (g.total / 100) ** 2 * 40) * G.H.tip; if (G.streak >= 5) tip *= 1.25; const story = b && b.playing; if (story) tip *= 1.15; tip = G.tut ? 20 : Math.round(tip);
   G.scores.push(g.total); G.earned += tip; G.streak = g.total >= 95 ? G.streak + 1 : 0; G.blank = clamp(G.blank + (g.total < 50 ? .15 : g.total >= 95 ? -.1 : 0), 0, .8);
-  c.state = g.total >= G.H.stars[1] ? 'happy' : 'upset'; c.gone = G.t + 1.6; c.say = 0; c.line = g.total >= 95 ? 'Divine!' : g.total >= 80 ? 'Lovely.' : g.total >= 60 ? 'It’ll do.' : 'Ugh.';
-  G.tickets = G.tickets.filter(t => t !== tk); G.sel = G.tickets[0] || null; G.drawing = false;
-  showCard(g, tip, story); drawCust(); renderStation(); }
+  c.state = g.total >= G.H.stars[1] ? 'happy' : 'upset'; c.gone = G.t + 1.6; c.say = 0; c.line = g.total >= 95 ? 'Divine!' : g.total >= 80 ? 'Lovely.' : g.total >= 60 ? 'It’ll do.' : 'Hmm…';
+  G.tickets = G.tickets.filter(t => t !== tk); G.sel = G.tickets.find(t => t.plate) || G.tickets[0] || null; const r = G.rack.shift(); if (r && !plateDonut(r)) G.rack.unshift(r);
+  showCard(g, tip, story); G.station = 'order'; renderStation(); }
 function showCard(g, tip, story) { const stars = g.total >= G.H.stars[0] ? 3 : g.total >= G.H.stars[1] ? 2 : g.total >= G.H.stars[2] ? 1 : 0;
-  let s = `<g transform="translate(24 230)"><g class="pop"><g filter="url(#drop)"><rect width="342" height="250" rx="22" fill="#fffaf2" ${st(1.8)}/></g>${T(171, 40, g.total >= 95 ? 'PERFECT!' : g.total >= 85 ? 'ALMOST PERFECT' : g.total >= 60 ? 'NOT BAD' : 'OH NO…', { a: 'middle', f: 'bowl', s: 22 })}${[0, 1, 2].map(k => star(131 + k * 40, 72, 16, k < stars)).join('')}`;
+  let s = `<g transform="translate(24 230)"><g class="pop"><g filter="url(#drop)"><rect width="342" height="250" rx="22" fill="#fffaf2" ${st(1.8)}/></g>${T(171, 40, g.total >= 95 ? 'PERFECT!' : g.total >= 85 ? 'ALMOST PERFECT' : g.total >= 60 ? 'NOT BAD' : 'KEEP TRYING', { a: 'middle', f: 'bowl', s: 22 })}${[0, 1, 2].map(k => star(131 + k * 40, 72, 16, k < stars)).join('')}`;
   [['Waiting', g.parts.wait], ['Frying', g.parts.fry], ['Glaze', g.parts.glaze], ['Toppings', g.parts.top]].forEach(([n, v], k) => { const y = 112 + k * 26;
     s += T(22, y + 4, n, { w: 600, s: 12.5 }) + `<rect x="116" y="${y - 7}" width="160" height="14" rx="7" fill="#efe3cf" ${st(1.3)}/><rect x="118" y="${y - 5}" width="${Math.max(0, 156 * v / 100)}" height="10" rx="5" fill="${v > 89 ? '#5f9c76' : v > 59 ? '#f2c14e' : '#e2506a'}"/>` + T(320, y + 4, v + '%', { a: 'end', w: 600, s: 12.5 }); });
   s += `${coin(34, 222, 10)}${T(52, 227, '+' + tip + ' tip', { w: 600 })}${story ? T(150, 227, '+ story bonus ♡', { w: 600, c: '#b81d5f' }) : ''}${T(320, 227, g.total + '%', { a: 'end', f: 'bowl', s: 18 })}</g></g>`;
-  set('ovl', s); clearTimeout(G.cardT); G.cardT = setTimeout(() => { if (G && !G.paused && mode === 'play' && !G.ended) set('ovl', ''); }, 2200); }
+  set('ovl', s); clearTimeout(G.cardT); G.cardT = setTimeout(() => { if (G && !G.paused && mode === 'play' && !G.ended) set('ovl', ''); }, 2600); }
 
 /* ---------------- one frame of the day ---------------- */
 function loop(ts) { raf = requestAnimationFrame(loop); const dt = lastTs ? Math.min(.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
   if ((mode === 'map' || mode === 'play') && Math.floor(ts / 1000) !== Math.floor((ts - dt * 1000) / 1000)) refreshTop();
   if (mode !== 'play' || !G || G.paused || G.ended) return; step(dt); paint(); }
-function step(dt) { G.t += dt; const c = G.cfg;
-  if (!c.boss && !G.rushDone && !G.rush && G.spawned >= Math.ceil(c.n / 2)) { G.rush = G.t + G.H.rushT; say('RUSH HOUR!'); }
+function step(dt) { G.t += dt; G.idle += dt; const c = G.cfg, H = G.H;
+  if (H.rush && !c.boss && !G.tut && !G.rushDone && !G.rush && G.spawned >= Math.ceil(c.n / 2)) { G.rush = G.t + 45; say('RUSH HOUR!'); }
   if (G.rush && G.t > G.rush) { G.rush = null; G.rushDone = true; }
-  const present = G.cust.filter(x => x.state === 'order' || x.state === 'wait').length, gap = c.gap / (G.rush ? G.H.rushX : 1);
-  if (G.spawned < c.n && present < G.cap && (G.t >= G.nextSpawn || present === 0 && G.t >= G.nextSpawn - gap + 2.5)) { spawn(); G.nextSpawn = G.t + gap * rnd(.8, 1.2); }
+  const present = G.cust.filter(x => ['arrive', 'wait'].includes(x.state)).length, gap = c.gap / (G.rush ? 2 : 1);
+  if (G.spawned < c.n && present < G.cap && (G.t >= G.nextSpawn || present === 0 && G.t >= G.nextSpawn - gap + 2)) { spawn(); G.nextSpawn = G.t + gap * rnd(.85, 1.15); }
   for (const x of G.cust) {
-    if (x.state === 'order' || x.state === 'wait') { x.left -= dt; if (x.left <= 0) { x.state = 'upset'; x.line = 'I’m leaving!'; x.gone = G.t + 1.6; G.walk++; G.scores.push(0); G.streak = 0; G.blank = clamp(G.blank + .3, 0, .8); G.tickets = G.tickets.filter(t => t.cid !== x.id); if (G.sel && G.sel.cid === x.id) G.sel = G.tickets[0] || null; drawCust(); if (G.station !== 'order' && G.station !== 'fry') renderStation(); else hud(); }
-      else if (G.t > x.say) { x.line = pick(CUST[x.who].says); x.lineT = G.t + 3; x.say = G.t + rnd(12, 22); if (G.station === 'order') drawCust(); } }
-    if (x.anim === 'walkin' && G.t - x.born > .8) x.anim = '';
+    if (x.state === 'arrive' && G.t - x.born > 1) { x.anim = ''; placeOrder(x); }
+    if (x.state === 'wait' && !G.tut) { x.left = Math.max(0, x.left - dt);
+      if (x.left <= 0 && H.walk) { x.state = 'upset'; x.line = 'I’m leaving!'; x.gone = G.t + 1.6; G.walk++; G.scores.push(0); G.streak = 0; G.blank = clamp(G.blank + .3, 0, .8); G.tickets = G.tickets.filter(t => t.cid !== x.id); if (G.sel && G.sel.cid === x.id) G.sel = G.tickets[0] || null; afterChange(); }
+      else if (x.left <= 0 && !x.grumpy) { x.grumpy = true; x.line = 'Still waiting…'; x.lineT = G.t + 3; drawCust(); }
+      else if (G.t > x.say) { x.line = pick(CUST[x.who].says); x.lineT = G.t + 3; x.say = G.t + rnd(14, 24); if (G.station === 'order') drawCust(); } }
     if ((x.state === 'happy' || x.state === 'upset') && G.t > x.gone) { x.state = 'gone'; drawCust(); } }
   if (G.station === 'order' && G.cust.some(x => x.lineT && G.t > x.lineT)) { G.cust.forEach(x => { if (x.lineT && G.t > x.lineT) x.lineT = 0; }); drawCust(); }
-  for (const f of G.fry) if (f.on) { f.t += dt; if (!f.burnt && f.t > f.T[f.side] * G.H.burn) { f.burnt = true; if (G.station === 'fry') renderStation(); } }
-  if ((G.chk += dt) > 1) { G.chk = 0; const b = bookNow(); if (b && b.playing && G.lastCh && b.ch !== G.lastCh && G.goldenGot < G.H.gold) { G.golden++; G.goldenGot++; say('Chapter finished! +1 golden sugar'); } if (b) G.lastCh = b.ch; }
+  for (const f of G.fry) if (f.on && !f.burnt && f.t + dt > burnAt(f)) { f.burnt = true; f.t += dt; if (G.station === 'fry') renderStation(); } else if (f.on) f.t += dt;
+  if ((G.chk += dt) > 1) { G.chk = 0; const b = bookNow(); if (b && b.playing && G.lastCh && b.ch !== G.lastCh && G.goldenGot < H.gold) { G.golden++; G.goldenGot++; say('Chapter finished! +1 golden sugar'); } if (b) G.lastCh = b.ch; }
+  if ((G.hintT += dt) > .3) { G.hintT = 0; const h = hint(), k = h.text + (h.go || ''); if (k !== G.hintKey) { G.hintKey = k; if (!G.drag && !G.stroke) afterChange(); } }
   if (G.spawned >= c.n && !G.cust.some(x => x.state !== 'gone')) endDay(); }
 function paint() {
-  for (const x of G.cust) { const bar = svg.querySelector('#pb' + x.id); if (bar && (x.state === 'order' || x.state === 'wait')) { const f = clamp(x.left / x.pat, 0, 1); bar.setAttribute('width', (54 * f).toFixed(1)); bar.setAttribute('fill', f > .5 ? '#5f9c76' : f > .25 ? '#f2c14e' : '#e2506a'); } }
+  for (const x of G.cust) { const bar = svg.querySelector('#pb' + x.id); if (bar && x.state === 'wait') { const f = clamp(x.left / x.pat, 0, 1); bar.setAttribute('width', (54 * f).toFixed(1)); bar.setAttribute('fill', f > .5 ? '#5f9c76' : f > .25 ? '#f2c14e' : '#e2506a'); } }
   for (const t of G.tickets) { const bar = svg.querySelector('#tb' + t.no), c = G.cust.find(x => x.id === t.cid); if (bar && c) { const f = clamp(c.left / c.pat, 0, 1); bar.setAttribute('width', (56 * f).toFixed(1)); bar.setAttribute('fill', f > .5 ? '#5f9c76' : f > .25 ? '#f2c14e' : '#e2506a'); } }
-  if (G.station === 'fry') G.fry.forEach((f, i) => { if (!f.on) return; const ring = svg.querySelector('#fr' + i); if (!ring) return; const T0 = f.T[f.side], p = f.t / T0, gold = Math.abs(f.t - T0) <= G.win / 2;
-    ring.setAttribute('stroke-dasharray', `${(Math.min(p, 1) * 352).toFixed(1)} 352`); ring.setAttribute('stroke', f.burnt || f.t > T0 + G.win / 2 ? '#a3271b' : gold ? '#f2c14e' : '#5f9c76');
-    const vis = f.burnt ? 3 : p < .55 ? 0 : p < .9 ? 1 : 2; if (vis !== f.vis) { f.vis = vis; const d = svg.querySelector('#fd' + i); if (d) { d.innerHTML = A.donut(0, 0, G.fry.length === 5 ? 36 : 44, { fry: f.side === 1 ? Math.max(vis, 1) : vis }); flushDefs(); } }
-    const tag = svg.querySelector('#ft' + i); if (tag) tag.setAttribute('opacity', S.owned.includes('kit:bell') && gold ? 1 : 0);
-    const smoke = svg.querySelector('#fs' + i); if (smoke) smoke.setAttribute('opacity', f.burnt ? .6 : 0); });
-  if (G.dip) { const f = (performance.now() - G.dip.t0) / 1000 / G.H.dip, m = svg.querySelector('#dipFill'); if (m) { const h = clamp(f, 0, 1.15) * 150; m.setAttribute('height', h.toFixed(1)); m.setAttribute('y', (150 - h).toFixed(1)); } }
-  const fryAlert = G.fry.some(f => f.on && (f.burnt || Math.abs(f.t - f.T[f.side]) <= G.win / 2 + .3)), dot = svg.querySelector('#dot-fry'); if (dot) dot.setAttribute('opacity', fryAlert && G.station !== 'fry' ? 1 : 0);
-  const rush = svg.querySelector('#rushT'); if (rush) rush.textContent = G.rush ? `RUSH ${Math.ceil(G.rush - G.t)}s` : `DAY ${G.day} · ${G.scores.length} OF ${G.cfg.n}`;
-  const bl = svg.querySelector('#blankV'); if (bl) bl.setAttribute('opacity', G.blank.toFixed(2)); }
+  if (G.station === 'fry') G.fry.forEach((f, i) => { if (!f.on) return; const m = svg.querySelector('#fm' + i); if (!m) return; const W = G.fry.length === 5 ? 74 : 96, p = clamp(f.t / (burnAt(f) + 1), 0, 1);
+    m.setAttribute('transform', `translate(${(-W / 2 + p * W).toFixed(1)} 0)`);
+    const vis = f.burnt ? 3 : f.t / f.T[f.side] < .55 ? 0 : f.t / f.T[f.side] < .9 ? 1 : 2; if (vis !== f.vis) { f.vis = vis; const d = svg.querySelector('#fd' + i); if (d) { d.innerHTML = A.donut(0, 0, G.fry.length === 5 ? 36 : 44, { fry: f.side === 1 ? Math.max(vis, 1) : vis }); flushDefs(); } }
+    const lab = svg.querySelector('#fl' + i), txt = f.burnt ? 'burnt!' : goldNow(f) ? (f.side ? 'LIFT IT!' : 'FLIP IT!') : f.t > f.T[f.side] ? 'hurry!' : f.side ? 'side 2' : 'side 1'; if (lab && lab.textContent !== txt) lab.textContent = txt;
+    const g = svg.querySelector('#fg' + i); if (g) g.setAttribute('opacity', goldNow(f) ? 1 : 0); const sm = svg.querySelector('#fs' + i); if (sm) sm.setAttribute('opacity', f.burnt ? .6 : 0); });
+  const m = svg.querySelector('#dipFill'); if (m) { const f = G.dip ? (performance.now() - G.dip.t0) / 1000 / G.H.dip : 0, h = clamp(f, 0, 1.15) * 140; m.setAttribute('height', h.toFixed(1)); m.setAttribute('y', (140 - h).toFixed(1)); if (G.dip) m.setAttribute('fill', A.glazeG[G.dip.kind]); }
+  const fryAlert = G.fry.some(f => goldNow(f) || f.burnt), dot = svg.querySelector('#dot-fry'); if (dot) dot.setAttribute('opacity', fryAlert && G.station !== 'fry' ? 1 : 0);
+  const lbl = svg.querySelector('#rushT'); if (lbl) lbl.textContent = G.tut ? 'HOW TO PLAY' : G.rush ? `RUSH ${Math.ceil(G.rush - G.t)}s` : `DAY ${G.day} · ${G.scores.length} OF ${G.cfg.n}`;
+  const bl = svg.querySelector('#blankV'); if (bl) bl.setAttribute('opacity', G.blank.toFixed(2)); ghost(); }
 
 /* ---------------- stations ---------------- */
-function hud() { if (!G) return; const H = G.H, nOrder = G.cust.filter(x => x.state === 'order').length;
+function hud() { if (!G) return; const need = G.sel ? STATION_OF[stepOf(G.sel)] : null;
   let s = `<rect width="390" height="844" fill="url(#blank)" id="blankV" opacity="${G.blank}" pointer-events="none"/><g id="topbar">${topBar()}</g>` + chip(14, 92, `${coin(16, 15, 9)}${T(32, 20, (S.coins + G.earned).toLocaleString('en'), { w: 600 })}`);
-  s += chip(112, 62, `${flames(Math.min(S.hard, 3), 22, 13, .5, RIB[S.hard])}${T(37, 20, S.hard + '/5', { w: 600, s: 11 })}`);
-  if (G.golden) s += chip(112, 62, '') + `<g transform="translate(112 118)">${sparkle(16, 15, .8, '#f2c14e')}${T(34, 20, '×' + G.golden, { w: 600 })}</g>`;
+  s += G.golden ? chip(112, 62, `${sparkle(18, 15, .8, '#f2c14e')}${T(32, 20, '×' + G.golden, { w: 600 })}`) : chip(112, 62, `${flames(Math.min(S.hard, 3), 22, 13, .5, RIB[S.hard])}${T(37, 20, S.hard + '/5', { w: 600, s: 11 })}`);
   s += `<g transform="translate(180 118)" filter="url(#drop)"><rect width="150" height="30" rx="15" fill="${G.rush ? '#b52a45' : '#3b2a25'}"/>${T(75, 20, '', { a: 'middle', w: 600, s: 12, c: '#fffaf2', id: 'rushT' })}</g>`;
   s += `<g data-act="pause" transform="translate(338 118)" filter="url(#drop)"><circle cx="15" cy="15" r="15" fill="#fffaf2" ${st(1.5)}/><rect x="10" y="9" width="3.6" height="12" rx="1" fill="#3b2a25"/><rect x="16.4" y="9" width="3.6" height="12" rx="1" fill="#3b2a25"/></g>`;
-  if (G.streak >= 5) s += T(195, 176, `✦ ${G.streak} perfect in a row · tips up ✦`, { a: 'middle', s: 12, w: 600, c: '#b81d5f' });
   const IC = { order: '<path d="M7 4h12v17l-3-2-3 2-3-2-3 2z"/><path d="M10 9h6M10 13h6"/>', fry: '<path d="M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M20 13h3M9 8c0-2 2-2 2-4M14 8c0-2 2-2 2-4"/>', glaze: '<circle cx="12" cy="14" r="7"/><circle cx="12" cy="14" r="2.5"/><path d="M6 11q6-6 12 0"/>', top: '<path d="M9 3h6l1 5H8z"/><path d="M8 8h8v4H8z"/><path d="M10 16l-1 2M13 17v2M15 15l1 2"/>', serve: '<path d="M3 17h18M5 17a7 7 0 0 1 14 0M12 8V6"/>' };
   s += `<g transform="translate(12 742)" filter="url(#drop)"><rect width="366" height="76" rx="22" fill="#fffaf2" ${st(1.6)}/></g>`;
-  Object.entries(IC).forEach(([n, d], k) => { const on = n === G.station; s += `<g transform="translate(${12 + k * 73.2} 742)" data-act="tab:${n}"><rect x="6" y="7" width="61" height="62" rx="16" fill="${on ? '#ff5c9e' : '#fff'}" opacity="${on ? 1 : 0}" ${on ? st(1.5) : ''}/><g transform="translate(23 12)" fill="none" stroke="#3b2a25" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</g>${T(36.6, 58, n[0].toUpperCase() + n.slice(1), { a: 'middle', s: 11, w: 600, c: on ? '#3b2a25' : '#7a6a5d' })}`
-    + (n === 'order' && nOrder ? `<circle cx="54" cy="14" r="9" fill="#ff5c9e" ${st(1.2)}/>${T(54, 18, nOrder, { a: 'middle', s: 11, w: 600 })}` : '') + (n === 'fry' ? `<circle id="dot-fry" cx="54" cy="14" r="6" fill="#f2c14e" ${st(1.2)} opacity="0"/>` : '') + '</g>'; });
+  Object.entries(IC).forEach(([n, d], k) => { const on = n === G.station, nx = n === need && !on; s += `<g transform="translate(${12 + k * 73.2} 742)" data-act="tab:${n}"><rect x="6" y="7" width="61" height="62" rx="16" fill="${on ? '#ff5c9e' : nx ? '#ffe3ec' : '#fff'}" opacity="${on || nx ? 1 : 0}" ${on || nx ? st(1.5) : ''}/><g transform="translate(23 12)" fill="none" stroke="#3b2a25" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</g>${T(36.6, 58, n[0].toUpperCase() + n.slice(1), { a: 'middle', s: 11, w: 600, c: on || nx ? '#3b2a25' : '#7a6a5d' })}`
+    + (nx ? `<g transform="translate(36.6 -6)"><g class="pulse"><path d="M-8-6H8L0 4Z" fill="#ff5c9e" ${st(1.2)}/></g></g>` : '') + (n === 'fry' ? `<circle id="dot-fry" cx="54" cy="14" r="6" fill="#f2c14e" ${st(1.2)} opacity="0"/>` : '') + '</g>'; });
+  s += '<g id="ghost" pointer-events="none"></g>';
   lastTop = ''; set('hud', s); paint(); }
-function rail() { let s = ''; const step = Math.min(74, 362 / Math.max(1, G.tickets.length)); G.tickets.forEach((t, i) => { const x = 14 + i * step, sel = t === G.sel;
-  s += `<g transform="translate(${x} ${sel ? 156 : 162})" data-act="sel:${t.no}"${sel ? ' filter="url(#drop)"' : ''}><path d="M0 0h68v74l-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-8-4z" fill="url(#ticketG)" stroke="${sel ? '#ff5c9e' : '#3b2a25'}" stroke-width="${sel ? 2.6 : 1.3}"/><g transform="translate(34 32)">${miniOrder(t.want, 20)}</g><rect x="6" y="58" width="56" height="7" rx="3.5" fill="#efe3cf"/><rect id="tb${t.no}" x="6" y="58" width="56" height="7" rx="3.5" fill="#5f9c76"/>${t.plate ? `<circle cx="60" cy="8" r="6" fill="#5f9c76" ${st(1)}/>` : ''}</g>`; });
-  if (!G.tickets.length) s += T(195, 196, 'No orders yet. Take one at the counter.', { a: 'middle', f: 'hand', s: 17, c: '#6b5f52' });
+function rail() { let s = ''; const step = Math.min(74, 362 / Math.max(1, G.tickets.length));
+  G.tickets.forEach((t, i) => { const x = 14 + i * step, sel = t === G.sel, sp = stepOf(t);
+    s += `<g transform="translate(${x} ${sel ? 156 : 160})" data-act="sel:${t.no}"${sel ? ' filter="url(#drop)"' : ''}><path d="M0 0h68v78l-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-8-4z" fill="url(#ticketG)" stroke="${sel ? '#ff5c9e' : '#3b2a25'}" stroke-width="${sel ? 2.6 : 1.3}"/><g transform="translate(34 28)">${miniOrder(t.want, 18)}</g>${T(34, 58, sp === 'drizzle' ? 'drizzle' : LABEL[STATION_OF[sp]].toLowerCase(), { a: 'middle', s: 10, w: 600, c: '#b81d5f' })}<rect x="6" y="64" width="56" height="6" rx="3" fill="#efe3cf"/><rect id="tb${t.no}" x="6" y="64" width="56" height="6" rx="3" fill="#5f9c76"/></g>`; });
+  if (!G.tickets.length) s += T(195, 196, 'No orders yet.', { a: 'middle', f: 'hand', s: 17, c: '#6b5f52' });
   return s; }
 function renderStation() { if (!G) return; const k = G.station, dec = S.placed;
-  if (k === 'order') { set('bg', A.cafe(dec)); set('front', A.cafeFront(dec) + quill(68, 664, .42, G.blank > .4 ? 'upset' : 'happy') + `<g transform="translate(110 610)" filter="url(#drop)"><path d="M0 0h122v40H30l-14 12 3-12H0z" fill="#fffaf2" ${st(1.4)}/>${T(61, 26, G.cust.some(x => x.state === 'order') ? 'tap to take orders!' : 'fry, glaze, serve!', { a: 'middle', f: 'hand', s: 16 })}</g>`); drawCust(); set('st', ''); }
+  if (k === 'order') { set('bg', A.cafe(dec)); set('front', A.cafeFront(dec) + quill(68, 664, .42, G.blank > .4 ? 'upset' : 'happy') + `<g transform="translate(110 610)" filter="url(#drop)"><path d="M0 0h150v40H30l-14 12 3-12H0z" fill="#fffaf2" ${st(1.4)}/>${T(75, 26, G.tut ? 'I’ll show you how!' : 'orders come in by themselves', { a: 'middle', f: 'hand', s: G.tut ? 16 : 13 })}</g>`); set('st', hintBar(160)); drawCust(); }
   else { set('cust', ''); set('front', '');
-    if (k === 'fry') { set('bg', `<rect width="390" height="844" fill="url(#tiles)"/><rect width="390" height="844" fill="#fff" opacity=".12"/>`); set('st', fryUI()); }
-    else { set('bg', `<rect width="390" height="844" fill="url(#gingham)"/><rect width="390" height="844" fill="#fff" opacity=".18"/>`); set('st', plateUI(k)); drawPlate(); } }
+    if (k === 'fry') { set('bg', `<rect width="390" height="844" fill="url(#tiles)"/><rect width="390" height="844" fill="#fff" opacity=".12"/>`); set('st', rail() + hintBar(244) + fryUI()); }
+    else { set('bg', `<rect width="390" height="844" fill="url(#gingham)"/><rect width="390" height="844" fill="#fff" opacity=".18"/>`); set('st', rail() + hintBar(244) + plateUI(k)); drawPlate(); } }
   hud(); }
-function fryUI() { const big = G.fry.length === 4, r = big ? 44 : 36;
-  let s = `<g transform="translate(195 440)"><ellipse cy="150" rx="170" ry="14" fill="#3b2a25" opacity=".18" filter="url(#blur6)"/><rect x="-168" y="-130" width="336" height="250" rx="44" fill="url(#copper)" ${st(2.2)}/><rect x="-168" y="-130" width="336" height="250" rx="44" fill="#000" filter="url(#grain)" opacity=".25"/><rect x="-148" y="-112" width="296" height="214" rx="30" fill="url(#oil)" ${st(1.8)}/>${Array.from({ length: 22 }, (_, k) => `<circle cx="${-130 + (k * 53) % 260}" cy="${-96 + (k * 37) % 190}" r="${1.5 + k % 4}" fill="#fff8d8" fill-opacity=".25" stroke="#fff3c4" stroke-width="1.2" class="bub" style="animation-delay:${(k % 7) * .27}s"/>`).join('')}</g>`;
-  G.fry.forEach((f, i) => { const [x, y] = FRY_XY(i), R = r + 12, C = 2 * Math.PI * R;
-    s += `<g transform="translate(${x} ${y})" data-act="fry:${i}"><ellipse rx="${R}" ry="${R}" fill="#fff3c4" opacity=".22"/>`;
-    if (f.on) s += `<g id="fd${i}">${A.donut(0, 0, r, { fry: 0 })}</g><circle r="${R}" fill="none" stroke="#fffaf2" stroke-width="7" opacity=".7"/><circle id="fr${i}" r="${R}" fill="none" stroke="#5f9c76" stroke-width="7" stroke-dasharray="0 352" transform="rotate(-90)" stroke-linecap="round" pathLength="352"/>
-      ${T(0, R + 18, f.side ? 'side 2' : 'side 1', { a: 'middle', s: 10.5, w: 600, c: '#5b3a1e' })}<g id="ft${i}" opacity="0"><rect x="-30" y="${-R - 30}" width="60" height="24" rx="12" fill="#ff5c9e" ${st(1.4)}/>${T(0, -R - 13, 'FLIP!', { a: 'middle', f: 'bowl', s: 12 })}</g><path id="fs${i}" opacity="0" d="M-12-${R}C-20-${R + 10}-6-${R + 18}-14-${R + 30}M6-${R}C-2-${R + 10} 12-${R + 18} 4-${R + 30}" fill="none" stroke="#6b625a" stroke-width="4" stroke-linecap="round"/>`;
-    else s += `<circle r="${r * .8}" fill="none" stroke="#fff3c4" stroke-width="2" stroke-dasharray="4 6" opacity=".8"/>${T(0, 5, '+ dough', { a: 'middle', s: 11, w: 600, c: '#7a4e1e' })}`;
-    s += `<circle r="${R + 6}" fill="#fff" opacity="0"/></g>`; });
-  s += T(195, 232, 'Tap to flip when the ring turns gold. Tap again to lift.', { a: 'middle', s: 11.5, w: 600, c: '#3b2a25' });
-  s += `<g transform="translate(20 614)" data-act="dough"><g filter="url(#drop)"><rect width="230" height="108" rx="20" fill="#c9905e" ${st(1.7)}/></g><rect width="230" height="108" rx="20" fill="#000" filter="url(#grain)" opacity=".5"/>${T(16, 26, 'TAP FOR DOUGH', { s: 11, w: 600, c: '#fffaf2' })}${[0, 1, 2].map(k => A.donut(46 + k * 68, 68, 24, { fry: 0 })).join('')}</g>`;
-  s += `<g transform="translate(258 614)"><g filter="url(#drop)"><rect width="112" height="108" rx="20" fill="#fffaf2" ${st(1.6)}/></g>${T(56, 24, 'RACK ' + G.rack.length + '/6', { a: 'middle', s: 11, w: 600 })}${G.rack.slice(0, 6).map((d, k) => A.donut(22 + (k % 3) * 34, 52 + Math.floor(k / 3) * 34, 14, { fry: d.vis })).join('')}</g>`;
+function fryUI() { const five = G.fry.length === 5, r = five ? 36 : 44, W = five ? 74 : 96, n = needDough();
+  let s = `<g transform="translate(195 440)"><ellipse cy="130" rx="170" ry="14" fill="#3b2a25" opacity=".18" filter="url(#blur6)"/><rect x="-168" y="-118" width="336" height="230" rx="44" fill="url(#copper)" ${st(2.2)}/><rect x="-168" y="-118" width="336" height="230" rx="44" fill="#000" filter="url(#grain)" opacity=".25"/><rect x="-148" y="-100" width="296" height="194" rx="30" fill="url(#oil)" ${st(1.8)}/>${Array.from({ length: 18 }, (_, k) => `<circle cx="${-130 + (k * 53) % 260}" cy="${-86 + (k * 37) % 170}" r="${1.5 + k % 4}" fill="#fff8d8" fill-opacity=".25" stroke="#fff3c4" stroke-width="1.2" class="bub" style="animation-delay:${(k % 7) * .27}s"/>`).join('')}</g>`;
+  G.fry.forEach((f, i) => { const [x, y] = FRY_XY(i);
+    if (f.on) { const T0 = f.T[f.side], tot = burnAt(f) + 1, g0 = (T0 - G.win / 2) / tot * W, g1 = (T0 + G.win / 2) / tot * W, b0 = burnAt(f) / tot * W;
+      s += `<g transform="translate(${x} ${y})" data-drag="fried:${i}"><circle r="${r + 14}" fill="#fff" opacity="0"/><g id="fg${i}" opacity="0"><circle r="${r + 10}" fill="none" stroke="#f2c14e" stroke-width="6" class="pulse"/></g><g id="fd${i}">${A.donut(0, 0, r, { fry: f.side ? 1 : 0 })}</g>
+        <g transform="translate(0 ${-r - 14})"><rect x="-34" y="-13" width="68" height="20" rx="10" fill="#fffaf2" ${st(1.2)}/>${T(0, 2, f.side ? 'side 2' : 'side 1', { a: 'middle', s: 11, w: 600, id: 'fl' + i })}</g>
+        <g transform="translate(0 ${r + 14})"><rect x="${-W / 2}" y="-5" width="${W}" height="10" rx="5" fill="#fff3e0" ${st(1.1)}/><rect x="${-W / 2 + g0}" y="-5" width="${g1 - g0}" height="10" fill="#f2c14e"/><rect x="${-W / 2 + b0}" y="-5" width="${W - b0}" height="10" rx="4" fill="#5a2a1a"/><g id="fm${i}" transform="translate(${-W / 2} 0)"><path d="M0-9L-6-17H6Z" fill="#3b2a25"/><rect x="-1.5" y="-7" width="3" height="14" fill="#3b2a25"/></g></g>
+        <path id="fs${i}" opacity="0" d="M-12-${r}C-20-${r + 10}-6-${r + 18}-14-${r + 30}M6-${r}C-2-${r + 10} 12-${r + 18} 4-${r + 30}" fill="none" stroke="#6b625a" stroke-width="4" stroke-linecap="round"/></g>`; }
+    else s += `<g transform="translate(${x} ${y})"><circle r="${r * .85}" fill="#fff3c4" opacity=".25" stroke="#fff3c4" stroke-width="2" stroke-dasharray="4 6"/>${T(0, 4, 'drop here', { a: 'middle', s: 10.5, w: 600, c: '#7a4e1e' })}</g>`; });
+  s += `<g transform="translate(20 614)"><g filter="url(#drop)"><rect width="230" height="108" rx="20" fill="#c9905e" ${st(1.7)}/></g><rect width="230" height="108" rx="20" fill="#000" filter="url(#grain)" opacity=".5"/>${T(16, 24, n ? `DOUGH · ${n} NEEDED` : 'NO MORE DOUGH NEEDED', { s: 11, w: 600, c: '#fffaf2' })}`
+    + (n ? Array.from({ length: Math.min(n, 3) }, (_, k) => `<g transform="translate(${44 + k * 68} 66)" data-drag="dough"><circle r="32" fill="#fff" opacity="0"/>${A.donut(0, 0, 25, { fry: 0 })}</g>`).join('') : T(115, 70, 'you have enough', { a: 'middle', f: 'hand', s: 16, c: '#fff3e0' })) + '</g>';
+  s += `<g transform="translate(${BOARD[0]} ${BOARD[1]})"><g filter="url(#drop)"><rect width="${BOARD[2]}" height="${BOARD[3]}" rx="20" fill="#fffaf2" ${st(1.6)}/></g><rect x="6" y="6" width="${BOARD[2] - 12}" height="${BOARD[3] - 12}" rx="16" fill="none" stroke="#ff5c9e" stroke-width="2" stroke-dasharray="5 5"/>${T(56, 26, 'TRAY', { a: 'middle', s: 11, w: 600 })}${T(56, 42, 'drag fried', { a: 'middle', s: 10, c: '#6b5f52' })}${T(56, 55, 'donuts here', { a: 'middle', s: 10, c: '#6b5f52' })}${G.rack.slice(0, 3).map((d, k) => A.donut(26 + k * 30, 82, 12, { fry: d.vis })).join('')}</g>`;
   return s; }
-function plateUI(k) { const pl = plateOf(), w = G.sel?.want, dec = S.placed;
-  let s = rail() + `<g transform="translate(${PX} ${PY})">${A.plate(dec.plate)}<g id="plate"></g></g>`;
+function plateUI(k) { const pl = plateOf(), w = G.sel?.want, dec = S.placed, sp = stepOf(G.sel);
+  let s = '';
+  if (k === 'serve') { const c = G.sel && G.cust.find(x => x.id === G.sel.cid);
+    if (c) s += `<g transform="translate(${SERVE[0]} ${SERVE[1]})"><circle r="74" fill="#fff6d0" opacity=".6"/><circle r="66" fill="${['#d7e2cf', '#e6dccd', '#d5e2ee', '#f6cdd0'][c.id % 4]}" ${st(2)}/><clipPath id="sv"><circle r="64"/></clipPath><g clip-path="url(#sv)"><g transform="translate(0 30) scale(.62)">${charSVG(c.who, sp === 'serve' ? 'happy' : '')}</g></g>${T(0, 88, sp === 'serve' ? 'drop the plate here' : CUST[c.who].name, { a: 'middle', f: 'hand', s: 17, c: '#b81d5f' })}</g>`;
+    s += `<g transform="translate(195 600) scale(.6)" data-drag="plate">${A.plate(dec.plate)}<g id="plate"></g><circle r="130" fill="#fff" opacity="0"/></g>`;
+    if (w) s += `<g transform="translate(330 600)" filter="url(#drop)"><circle r="40" fill="#fffaf2" ${st(1.5)}/></g><g transform="translate(330 600)">${miniOrder(w, 28)}${T(0, 56, 'the order', { a: 'middle', s: 10, w: 600, c: '#6b5f52' })}</g>`;
+    if (G.golden) s += btn(20, 680, 170, 40, G.useGold ? '✦ golden sugar: on' : '✦ use golden sugar', 'gold', { s: 12, fill: G.useGold ? '#f2c14e' : '#fffaf2', sw: 1.4 });
+    return s; }
+  s += `<g transform="translate(${PX} ${PY})"${k === 'glaze' && pl && !pl.glaze ? ' data-drag="donut"' : ''}>${A.plate(dec.plate)}<g id="plate"></g></g>`;
   if (k === 'glaze') {
-    s += `<g transform="translate(14 244)">${T(0, 12, 'RACK', { s: 11, w: 600, c: '#6b5f52' })}${G.rack.map((d, i) => `<g transform="translate(${66 + i * 50} 6)" data-act="rack:${i}">${A.donut(0, 0, 20, { fry: d.vis })}<circle r="24" fill="#fff" opacity="0"/></g>`).join('') || T(46, 12, 'empty: fry some donuts', { s: 11, c: '#8a7a6d' })}</g>`;
-    s += `<g transform="translate(346 318)"><rect x="-12" y="0" width="24" height="150" rx="12" fill="#fffaf2" ${st(1.4)}/><rect x="-12" y="${150 - (.72 + G.H.band) * 150}" width="24" height="${G.H.band * 2 * 150}" fill="#5f9c76" opacity=".35"/><rect id="dipFill" x="-9" y="150" width="18" height="0" rx="8" fill="${A.glazeG[G.dip?.kind || 'rose']}"/><path d="M-16 ${150 - .72 * 150}H16" ${st(2)}/>${T(0, 168, 'dip', { a: 'middle', s: 10.5, w: 600 })}</g>`;
-    s += `<g transform="translate(14 560)" filter="url(#drop)"><rect width="362" height="88" rx="20" fill="#fffaf2" ${st(1.6)}/></g>${T(30, 582, 'HOLD A GLAZE TO DIP · LET GO ON THE LINE', { s: 10.5, w: 600, c: '#6b5f52' })}`;
-    G.cfg.glazes.forEach((g, i) => { const x = 50 + i * 72; s += `<g transform="translate(${x} 620)" data-hold="dip:${g}"><ellipse cy="12" rx="28" ry="6" fill="#3b2a25" opacity=".18"/>${P('M-28-4C-28 14-14 20 0 20C14 20 28 14 28-4Z', 'url(#porcelain)', 1.5)}<ellipse cy="-4" rx="28" ry="10" fill="${A.glazeG[g]}" ${st(1.5)}/><path d="M-14-7C-6-10 4-10 10-8" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/><rect x="-32" y="-24" width="64" height="50" fill="#fff" opacity="0"/></g>`; });
-    s += `<g transform="translate(320 660)" data-act="bag"><g${G.drawing ? ' class="pulse"' : ''}><g filter="url(#drop)"><rect x="-44" y="0" width="88" height="38" rx="19" fill="${G.drawing ? '#ff5c9e' : '#fffaf2'}" ${st(1.5)}/></g>${T(0, 24, G.drawing ? 'drawing…' : 'drizzle', { a: 'middle', s: 12, w: 600 })}</g></g>`;
-    if (pl && pl.drz.length) s += btn(212, 660, 92, 38, 'redo drizzle', 'clearDrz', { s: 11, fill: '#fffaf2', sw: 1.4 });
-    s += btn(14, 660, 92, 38, 'trash', 'trash', { s: 12, fill: '#fffaf2', sw: 1.4, c: '#b52a45' });
-    if (w && w.drizzle && pl && pl.glaze && !pl.drz.length) s += T(195, 548, G.drawing ? 'trace the dotted line' : 'tap drizzle, then trace the line', { a: 'middle', f: 'hand', s: 17, c: '#b81d5f' });
+    s += `<g transform="translate(352 330)"><rect x="-12" y="0" width="24" height="140" rx="12" fill="#fffaf2" ${st(1.4)}/><rect x="-12" y="${140 - (.72 + G.H.band) * 140}" width="24" height="${G.H.band * 2 * 140}" fill="#5f9c76" opacity=".4"/><rect id="dipFill" x="-9" y="140" width="18" height="0" rx="8" fill="${A.glazeG.rose}"/><path d="M-17 ${140 - .72 * 140}H17" stroke="#3b2a25" stroke-width="2.4"/>${T(0, 156, 'let go', { a: 'middle', s: 10, w: 600 })}${T(0, 168, 'at the line', { a: 'middle', s: 10, w: 600 })}</g>`;
+    s += `<g transform="translate(14 566)" filter="url(#drop)"><rect width="362" height="92" rx="20" fill="#fffaf2" ${st(1.6)}/></g>${T(30, 586, 'GLAZE BOWLS', { s: 10.5, w: 600, c: '#6b5f52' })}`;
+    G.cfg.glazes.forEach((g, i) => { const x = 50 + i * 72, want = w && w.glaze === g && sp === 'glaze'; s += `<g transform="translate(${x} 620)">${want ? `<ellipse cy="-2" rx="34" ry="16" fill="none" stroke="#ff5c9e" stroke-width="2.6" stroke-dasharray="5 4"/>` : ''}<ellipse cy="12" rx="28" ry="6" fill="#3b2a25" opacity=".18"/>${P('M-28-4C-28 14-14 20 0 20C14 20 28 14 28-4Z', 'url(#porcelain)', 1.5)}<ellipse cy="-4" rx="28" ry="10" fill="${A.glazeG[g]}" ${st(1.5)}/><path d="M-14-7C-6-10 4-10 10-8" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/>${T(0, 34, GNAME[g], { a: 'middle', s: 9.5, w: 600 })}</g>`; });
+    if (pl && pl.drz.length) s += btn(240, 672, 130, 36, 'redo drizzle', 'redo', { s: 12, fill: '#fffaf2', sw: 1.4 });
   } else if (k === 'top') {
-    s += `<g transform="translate(14 600)" filter="url(#drop)"><rect width="362" height="104" rx="20" fill="#fffaf2" ${st(1.6)}/></g>${T(30, 622, 'PICK A JAR · TAP THE DONUT TO PLACE', { s: 10.5, w: 600, c: '#6b5f52' })}`;
-    G.cfg.tops.forEach((n, i) => { const x = 60 + i * 80, on = G.jar === n; s += `<g transform="translate(${x} 664)" data-act="jar:${n}">${on ? `<rect x="-30" y="-34" width="60" height="64" rx="14" fill="#ffe3ec" stroke="#ff5c9e" stroke-width="2.4"/>` : ''}${P('M-16-18H16V12C16 16 13 18 9 18H-9C-13 18-16 16-16 12Z', 'url(#glass)', 1.4)}${Array.from({ length: 6 }, (_, j) => PIECE[n](-8 + (j % 3) * 8, -6 + Math.floor(j / 3) * 12, j * 60).replace(/scale\([^)]*\)/, '')).join('')}${P('M-18-26H18V-18H-18Z', '#9b6a43', 1.3)}${T(0, 30, n, { a: 'middle', s: 10, w: 600 })}<rect x="-30" y="-34" width="60" height="68" fill="#fff" opacity="0"/></g>`; });
+    s += `<g transform="translate(14 600)" filter="url(#drop)"><rect width="362" height="108" rx="20" fill="#fffaf2" ${st(1.6)}/></g>${T(30, 620, 'TOPPING JARS · DRAG ONTO THE DONUT', { s: 10.5, w: 600, c: '#6b5f52' })}`;
+    G.cfg.tops.forEach((n, i) => { const x = 60 + i * 80, want = w && w.top.kind === n; s += `<g transform="translate(${x} 664)" data-drag="top:${n}">${want ? `<rect x="-30" y="-34" width="60" height="66" rx="14" fill="#ffe3ec" stroke="#ff5c9e" stroke-width="2.4"/>` : ''}${P('M-16-18H16V12C16 16 13 18 9 18H-9C-13 18-16 16-16 12Z', 'url(#glass)', 1.4)}${Array.from({ length: 6 }, (_, j) => PIECE[n](-8 + (j % 3) * 8, -6 + Math.floor(j / 3) * 12, j * 60)).join('')}${P('M-18-26H18V-18H-18Z', '#9b6a43', 1.3)}${T(0, 30, n, { a: 'middle', s: 10, w: 600 })}<rect x="-30" y="-34" width="60" height="68" fill="#fff" opacity="0"/></g>`; });
     s += btn(290, 642, 76, 40, 'undo', 'undo', { s: 13, fill: '#fffaf2', sw: 1.4 });
-    if (pl) s += T(195, 572, `${pl.tops.length} placed`, { a: 'middle', f: 'hand', s: 17, c: '#6b5f52' });
-  } else if (k === 'serve') {
-    if (w) s += `<g transform="translate(300 270)" filter="url(#drop)"><circle r="44" fill="#fffaf2" ${st(1.5)}/></g><g transform="translate(300 270)">${miniOrder(w, 32)}${T(0, 58, 'the order', { a: 'middle', s: 10.5, w: 600, c: '#6b5f52' })}</g>`;
-    if (G.golden) s += btn(20, 600, 160, 40, G.useGold ? '✦ golden: on' : '✦ use golden sugar', 'gold', { s: 12, fill: G.useGold ? '#f2c14e' : '#fffaf2', sw: 1.4 });
-    s += btn(20, 656, 350, 56, pl ? 'Serve' : 'Nothing to serve yet', 'serve', { s: 18, fill: pl && pl.glaze ? '#ff5c9e' : '#e9dcc7' });
+    if (pl && w) s += T(195, 576, `${pl.tops.filter(t => t.kind === w.top.kind).length} of ${w.top.n} ${w.top.kind}`, { a: 'middle', f: 'hand', s: 18, c: '#6b5f52' });
   }
   return s; }
-function drawCust() { if (!G || G.station !== 'order') return; const list = G.cust.filter(x => x.state !== 'gone'), n = list.length, k = n <= 3 ? .74 : .58, y = n <= 3 ? 372 : 386;
-  let s = ''; list.forEach((c, i) => { const x = n === 1 ? 200 : 64 + i * (262 / Math.max(1, n - 1)), mood = c.state === 'happy' ? 'happy' : c.state === 'upset' ? 'upset' : '';
-    s += `<g transform="translate(${x.toFixed(0)} ${y})"${c.state === 'order' ? ` data-act="take:${c.id}"` : ''}><g class="${c.state === 'happy' || c.state === 'upset' ? 'leave' : c.anim || 'bob'}" style="${c.state === 'happy' || c.state === 'upset' ? 'animation-delay:.7s' : ''}"><g transform="scale(${k})">${charSVG(c.who, mood)}</g>`;
-    if (c.state === 'order' || c.state === 'wait') s += `<g transform="translate(-36 ${-82 * k - 18})">${heart(0, 3, .6)}<rect x="10" y="-3" width="54" height="9" rx="4.5" fill="#fffaf2" ${st(1.2)}/><rect id="pb${c.id}" x="10" y="-3" width="54" height="9" rx="4.5" fill="#5f9c76"/></g>`;
-    if (c.state === 'order') s += `<g transform="translate(${30 * k + 14} ${-60 * k - 20})"><g class="pulse"><circle r="15" fill="#ff5c9e" ${st(1.5)}/>${T(0, 6, '!', { a: 'middle', f: 'bowl', s: 17 })}</g></g><rect x="-60" y="${-100 * k}" width="120" height="${220 * k}" fill="#fff" opacity="0"/>`;
-    else if (c.think && G.t < c.think && c.ticket) s += `<g transform="translate(${40 * k + 30} ${-80 * k - 30})"><g class="pop"><circle r="34" fill="#fffaf2" ${st(1.4)}/><circle cx="-26" cy="34" r="6" fill="#fffaf2" ${st(1.2)}/>${miniOrder(c.ticket.want, 22)}</g></g>`;
-    else if (c.line && (c.lineT ? G.t < c.lineT : c.state === 'happy' || c.state === 'upset')) { const w = Math.max(70, c.line.length * 7.4 + 20); s += `<g transform="translate(${-w / 2} ${-90 * k - 64})"><g class="pop"><rect width="${w}" height="30" rx="12" fill="#fffaf2" ${st(1.3)}/>${T(w / 2, 20, c.line, { a: 'middle', f: 'hand', s: 15 })}</g></g>`; }
+function drawCust() { if (!G || G.station !== 'order') return; const list = G.cust.filter(x => x.state !== 'gone'), n = list.length, k = n <= 3 ? .74 : .58, y = n <= 3 ? 382 : 392;
+  let s = ''; list.forEach((c, i) => { const x = n === 1 ? 200 : 64 + i * (262 / Math.max(1, n - 1)), mood = c.state === 'happy' ? 'happy' : c.state === 'upset' || c.grumpy ? 'upset' : '';
+    s += `<g transform="translate(${x.toFixed(0)} ${y})"><g class="${c.state === 'happy' || c.state === 'upset' ? 'leave' : c.anim || 'bob'}" style="${c.state === 'happy' || c.state === 'upset' ? 'animation-delay:.7s' : ''}"><g transform="scale(${k})">${charSVG(c.who, mood)}</g>`;
+    if (c.state === 'wait' && !G.tut) s += `<g transform="translate(-36 ${-82 * k - 18})">${heart(0, 3, .6)}<rect x="10" y="-3" width="54" height="9" rx="4.5" fill="#fffaf2" ${st(1.2)}/><rect id="pb${c.id}" x="10" y="-3" width="54" height="9" rx="4.5" fill="#5f9c76"/></g>`;
+    if (c.line && (c.lineT ? G.t < c.lineT : c.state === 'happy' || c.state === 'upset')) { const w = Math.max(70, c.line.length * 7.4 + 20); s += `<g transform="translate(${-w / 2} ${-90 * k - 64})"><g class="pop"><rect width="${w}" height="30" rx="12" fill="#fffaf2" ${st(1.3)}/>${T(w / 2, 20, c.line, { a: 'middle', f: 'hand', s: 15 })}</g></g>`; }
+    else if (c.state === 'wait' && c.ticket) s += `<g transform="translate(${40 * k + 34} ${-70 * k - 34})"><g class="pop"><circle r="30" fill="#fffaf2" ${st(1.4)}/><circle cx="-24" cy="30" r="5" fill="#fffaf2" ${st(1.2)}/>${miniOrder(c.ticket.want, 20)}</g></g>`;
     s += '</g></g>'; });
   set('cust', s); paint(); }
 
 /* ---------------- end of day ---------------- */
 function endDay() { G.ended = true; const H = G.H, avg = G.scores.length ? Math.round(G.scores.reduce((a, b) => a + b, 0) / G.scores.length) : 0;
-  let stars = avg >= H.stars[0] ? 3 : avg >= H.stars[1] ? 2 : avg >= H.stars[2] ? 1 : 0, fail = avg < H.fail[0] || G.walk >= H.fail[1];
-  if (G.cfg.boss) fail = avg < H.boss[1] || G.walk > 0; if (fail) stars = 0;
+  if (G.tut) { S.seen.tut = 1; S.coins += G.earned; save(); set('ovl', `<rect width="390" height="844" fill="#3b2a25" opacity=".55"/><g transform="translate(24 200)"><g class="pop"><g filter="url(#drop)"><rect width="342" height="380" rx="24" fill="#fffaf2" ${st(2)}/></g>${T(171, 50, 'YOU’RE READY!', { a: 'middle', f: 'bowl', s: 24 })}${quill(171, 150, .5, 'happy')}${['Real days have a few customers.', 'The bar at the bottom always says', 'what to do next, and a finger shows', 'you how if you get stuck.'].map((l, k) => T(171, 236 + k * 22, l, { a: 'middle', f: 'hand', s: 17 })).join('')}${btn(56, 316, 230, 50, 'Start Day 1', 'day1', { s: 16 })}</g></g>`); return; }
+  let stars = avg >= H.stars[0] ? 3 : avg >= H.stars[1] ? 2 : avg >= H.stars[2] ? 1 : 0, fail = avg < H.fail || (H.walk && G.walk >= H.walk);
+  if (G.cfg.boss) fail = avg < H.boss || G.walk > 0; if (fail) stars = 0;
   const key = '1-' + G.day, old = S.days[key]; let ink = 0;
   if (!fail) { if (!old || stars > old.stars || S.hard > old.lvl) S.days[key] = { stars: Math.max(stars, old?.stars || 0), lvl: Math.max(S.hard, old?.lvl || 0) };
     if (G.scores.every(x => x >= 95) && !G.walk) ink += 2; if (stars === 3 && !(old && old.stars === 3)) ink += 1; if (G.cfg.boss) ink += 3;
     if (G.cfg.boss && S.hard === 5 && !S.owned.includes('decor:cat')) S.owned.push('decor:cat'); }
   S.coins += G.earned; S.ink += ink; save();
   let s = `<rect width="390" height="844" fill="#3b2a25" opacity=".55"/><g transform="translate(24 180)"><g class="pop"><g filter="url(#drop)"><rect width="342" height="430" rx="24" fill="#fffaf2" ${st(2)}/></g>`;
-  s += T(171, 46, fail ? (G.cfg.boss ? 'THE CRITIC SAYS NO' : 'DAY FAILED') : G.cfg.boss ? 'BOSS DEFEATED!' : `DAY ${G.day} DONE!`, { a: 'middle', f: 'bowl', s: 22 }) + [0, 1, 2].map(k => star(131 + k * 40, 88, 18, k < stars)).join('') + `<path d="M252 60h22l-5 8 5 8h-22z" fill="${RIB[S.hard]}" ${st(1.2)}/>`;
-  const rows = [['Average', avg + '%'], ['Served', `${G.scores.length - G.walk} of ${G.cfg.n}`], ['Walk-outs', G.walk + (fail && G.walk >= H.fail[1] ? ' (too many)' : '')], ['Tips earned', '+' + G.earned], ['Ink drops', '+' + ink]];
-  rows.forEach(([a, b], k) => s += T(36, 150 + k * 32, a, { w: 600 }) + T(306, 150 + k * 32, b, { a: 'end', w: 600, c: k === 0 && avg < H.fail[0] ? '#b52a45' : '#3b2a25' }));
-  s += T(171, 322, fail ? (G.cfg.boss ? `Needs ${H.boss[1]}% and no walk-outs` : `Needs ${H.fail[0]}% and fewer than ${H.fail[1]} walk-outs`) : stars === 3 ? 'Wonderful!' : 'Can you get 3 stars?', { a: 'middle', f: 'hand', s: 18, c: fail ? '#b52a45' : '#3c7a55' });
+  s += T(171, 46, fail ? (G.cfg.boss ? 'THE CRITIC SAYS NO' : 'NOT THIS TIME') : G.cfg.boss ? 'BOSS DEFEATED!' : `DAY ${G.day} DONE!`, { a: 'middle', f: 'bowl', s: 22 }) + [0, 1, 2].map(k => star(131 + k * 40, 88, 18, k < stars)).join('') + `<path d="M252 60h22l-5 8 5 8h-22z" fill="${RIB[S.hard]}" ${st(1.2)}/>`;
+  const rows = [['Average', avg + '%'], ['Served', `${G.scores.length - G.walk} of ${G.cfg.n}`], ['Walk-outs', H.walk ? String(G.walk) : 'none on this level'], ['Tips earned', '+' + G.earned], ['Ink drops', '+' + ink]];
+  rows.forEach(([a, b], k) => s += T(36, 150 + k * 32, a, { w: 600 }) + T(306, 150 + k * 32, b, { a: 'end', w: 600, c: k === 0 && fail ? '#b52a45' : '#3b2a25' }));
+  s += T(171, 322, fail ? (G.cfg.boss ? `The Critic needs ${H.boss}%` : `Needs ${H.fail}% to pass`) : stars === 3 ? 'Wonderful!' : 'Can you get 3 stars?', { a: 'middle', f: 'hand', s: 18, c: fail ? '#b52a45' : '#3c7a55' });
   s += btn(20, 344, 140, 50, 'Map', 'map', { fill: '#fffaf2', s: 15 }) + btn(182, 344, 140, 50, fail ? 'Try again' : G.day < 8 ? 'Next day' : 'Finish', fail ? 'retry' : G.day < 8 ? 'next' : 'map', { s: 15 }) + '</g></g>';
   set('ovl', s);
   if (G.day === 4 && !fail && !S.seen.mid) { S.seen.mid = 1; save(); setTimeout(() => { if (mode === 'play' && G && G.ended) showStory('mid', () => { G = null; goMap(); }); }, 1800); }
   if (G.cfg.boss) setTimeout(() => (mode === 'play' && G && G.ended) && showStory(fail ? 'lose' : 'win', () => { G = null; goMap(); }), 2200); }
-function pauseMenu() { set('ovl', `<rect width="390" height="844" fill="#3b2a25" opacity=".55"/><g transform="translate(45 280)"><g class="pop"><g filter="url(#drop)"><rect width="300" height="270" rx="24" fill="#fffaf2" ${st(2)}/></g>${T(150, 46, 'PAUSED', { a: 'middle', f: 'bowl', s: 22 })}${T(150, 72, 'The story keeps playing.', { a: 'middle', f: 'hand', s: 16, c: '#6b5f52' })}${btn(30, 92, 240, 46, 'Resume', 'resume')}${btn(30, 148, 240, 42, 'Restart day', 'restart', { fill: '#fffaf2', s: 14 })}${btn(30, 200, 240, 42, 'Quit to map', 'map', { fill: '#fffaf2', s: 14 })}</g></g>`); }
+function pauseMenu() { set('ovl', `<rect width="390" height="844" fill="#3b2a25" opacity=".55"/><g transform="translate(45 250)"><g class="pop"><g filter="url(#drop)"><rect width="300" height="320" rx="24" fill="#fffaf2" ${st(2)}/></g>${T(150, 46, 'PAUSED', { a: 'middle', f: 'bowl', s: 22 })}${T(150, 72, 'The story keeps playing.', { a: 'middle', f: 'hand', s: 16, c: '#6b5f52' })}${btn(30, 92, 240, 46, 'Resume', 'resume')}${btn(30, 148, 240, 42, 'Restart day', 'restart', { fill: '#fffaf2', s: 14 })}${btn(30, 200, 240, 42, 'Quit to map', 'map', { fill: '#fffaf2', s: 14 })}${btn(30, 252, 240, 42, 'Home (leave the game)', 'close', { fill: '#fffaf2', s: 14 })}</g></g>`); }
 
 /* ---------------- small notes on screen ---------------- */
 function floatTxt(x, y, t, c = '#3b2a25') { const g = svg.querySelector('#L-fx'); const e = document.createElementNS('http://www.w3.org/2000/svg', 'g'); e.innerHTML = `<g class="float">${T(x, y, t, { a: 'middle', f: 'bowl', s: 16, c, x: ' stroke="#fffaf2" stroke-width="4" paint-order="stroke"' })}</g>`; g.append(e); setTimeout(() => e.remove(), 1300); }
